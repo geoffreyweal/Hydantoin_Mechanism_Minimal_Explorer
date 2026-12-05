@@ -192,7 +192,9 @@
   "O|S22a": {
    "by": "geoffreyweal",
    "scan": true,
-   "t": "2026-11-17T01:18:12.126Z"
+   "t": "2026-12-05T23:24:36.421Z",
+   "tsneb": true,
+   "tsnebn": 50
   },
   "O|S22b": {
    "by": "geoffreyweal",
