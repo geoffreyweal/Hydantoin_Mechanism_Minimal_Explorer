@@ -54,7 +54,9 @@
   "O|S6b": {
    "by": "geoffreyweal",
    "scan": true,
-   "t": "2026-11-17T00:13:13.692Z"
+   "t": "2026-12-05T23:14:26.659Z",
+   "tsneb": true,
+   "tsnebn": 50
   },
   "O|S7a": {
    "by": "geoffreyweal",
