@@ -1380,13 +1380,14 @@
     $$("tspan.rvtick", net.el).forEach(function (t) { t.parentNode.removeChild(t); });
     $$("g.edge", net.el).forEach(function (g) {
       var m = /^st\|([^|]+)\|/.exec(g.getAttribute("id") || "");
-      if (!m || !ticked(rv(S.ch, m[1]))) return;
+      var r_ = m ? rv(S.ch, m[1]) : null;
+      if (!m || !ticked(r_)) return;
       var lab = Array.prototype.filter.call(g.children, function (c) {
         return c.tagName.toLowerCase() === "text" && c.textContent.indexOf(m[1]) >= 0;
       })[0];
       if (!lab) return;
       var tick = document.createElementNS(ns, "tspan");
-      tick.setAttribute("class", "rvtick"); tick.setAttribute("fill", "#1b7f3b");
+      tick.setAttribute("class", "rvtick" + (r_.tsneb ? " rvorange" : "")); tick.setAttribute("fill", r_.tsneb ? "#e07b00" : "#1b7f3b");
       tick.textContent = " \u2713";
       lab.appendChild(tick);
     });
@@ -1963,7 +1964,8 @@
       rows.push({ key: [s, chText(st[s].name).toLowerCase(), st[s].reaction, used,
                         st[s].neb === true ? (st[s].neb_flags ? 1 : 0) : 2, ticked(r0) ? 0 : (S.tickmode === "ts" ? (st[s].scanres ? 1 : "") : (r0.tsp ? 1 : (r0.note ? 2 : "")))], html:
       "<tr data-t='" + esc(s) + "'><td class='id' style='color:" + esc(st[s].colour) + "'>" + esc(s) +
-        (ticked(r0) ? " <span class='rvtick' title='ticked: " + esc(tickedWhat(r0) + (rvWho(r0) ? " (" + rvWho(r0) + ")" : "")) + "'>&#10003;</span>" : "") +
+        (ticked(r0) ? " <span class='rvtick" + (r0.tsneb ? " rvorange" : "") + "' title='ticked: " + esc(tickedWhat(r0) + (r0.tsneb && S.tickmode !== "ts" ?
+          "; its SCAN is to be repeated as an NEB" : "") + (rvWho(r0) ? " (" + rvWho(r0) + ")" : "")) + "'>&#10003;</span>" : "") +
         "</td><td>" + esc(chText(st[s].name)) +
         (st[s].fails && st[s].fails.length ? " <span class='xfail'>&#10007; cannot happen as drawn: " + esc(st[s].fails.join(", ")) + " does not hold (DFT)</span>" : "") +
         "</td><td>" + esc(st[s].reaction) +
@@ -1975,7 +1977,7 @@
         (function (r) {
           if (S.tickmode === "ts")
             return (r.ts ? "<span class='rvok'>TS&nbsp;&#10003;</span> <span class='rvts'>from " + esc(tsWhere(r)) + "</span> " :
-              r.tsneb ? "<span class='rvok'>NEB&nbsp;&#10003;</span> <span class='rvts'>from the SCAN, " + (r.tsnebn || 50) + " images</span> " :
+              r.tsneb ? "<span class='rvok rvorange'>NEB&nbsp;&#10003;</span> <span class='rvts'>from the SCAN, " + (r.tsnebn || 50) + " images</span> " :
               st[s].scanres ? "<span class='rvtsno' title='a SCAN result is on the site: tick its TS search in the step window (SCAN result)'>SCAN result</span> " : "") +
               (r.note ? "<span class='rvnote' title='" + esc(r.note) + "'>&#9998;&nbsp;" + esc(r.note.length > 40 ? r.note.slice(0, 39) + "\u2026" : r.note) + "</span>" : "");
           return (r.neb ? "<span class='rvok'>NEB&nbsp;&#10003;</span> " : "") + (r.scan ? "<span class='rvok'>SCAN&nbsp;&#10003;</span> " : "") +

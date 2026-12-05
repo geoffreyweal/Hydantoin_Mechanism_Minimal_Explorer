@@ -276,3 +276,7 @@ td.rv.rvlocal { box-shadow: inset 3px 0 0 var(--accent); }
 .rvnomax { color: var(--bad, #c62828); font-weight: 600; }
 .tsreview .tsnebrow { margin-top: 4px; }
 .tsreview .tsnebrow select { font: inherit; }
+/* a step whose SCAN is repeated as an NEB: an orange tick (Geoff, 2026-12-06); a TS search to try stays green */
+.rvtick.rvorange, .rvok.rvorange { color: #e07b00; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rvtick.rvorange, :root:not([data-theme="light"]) .rvok.rvorange { color: #ffa94d; } }
+:root[data-theme="dark"] .rvtick.rvorange, :root[data-theme="dark"] .rvok.rvorange { color: #ffa94d; }
