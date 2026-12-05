@@ -208,7 +208,9 @@
   "O|S30": {
    "by": "geoffreyweal",
    "scan": true,
-   "t": "2026-11-16T23:09:49.610Z"
+   "t": "2026-12-05T22:59:45.134Z",
+   "tsneb": true,
+   "tsnebn": 50
   },
   "O|S31a": {
    "by": "geoffreyweal",
