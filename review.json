@@ -19,7 +19,9 @@
   "O|S2b": {
    "by": "geoffreyweal",
    "scan": true,
-   "t": "2026-11-16T23:26:26.065Z"
+   "t": "2026-12-05T23:04:00.664Z",
+   "tsneb": true,
+   "tsnebn": 50
   },
   "O|S4b": {
    "by": "geoffreyweal",
