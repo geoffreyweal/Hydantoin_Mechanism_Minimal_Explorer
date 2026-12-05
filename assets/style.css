@@ -265,3 +265,12 @@ td.rv.rvlocal { box-shadow: inset 3px 0 0 var(--accent); }
 /* the TS-guess path tab: the path itself, or the NEB its tick asks for */
 .pview { margin: 0 0 6px; }
 .review .nebimgnone { color: var(--muted, #777); font-size: 0.85em; }
+
+/* the Ticks select (what a tick means) and the TS ticks */
+.tickmode { font-size: 12.5px; white-space: nowrap; }
+.tickmode select { font: inherit; margin-left: 3px; }
+.tsreview label { white-space: normal; }
+.tsreview button { margin-left: 8px; }
+.rvts { font-size: 11.5px; opacity: 0.85; }
+.rvtsno { font-size: 11px; opacity: 0.7; }
+.rvnomax { color: var(--bad, #c62828); font-weight: 600; }

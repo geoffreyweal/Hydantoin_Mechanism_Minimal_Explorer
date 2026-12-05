@@ -6,7 +6,9 @@
      {"format": "hydantoin-minimal-review", "version": 1, "about": "...",
       "review": {"O|S10": {"scan": true, "by": "geoffreyweal", "t": "2026-11-16T22:51:54.593Z"}, ...}}
    one entry per chalcogen and step: neb / scan (the NEB / SCAN start is fine), tsp (start the NEB from the TS-guess
-   path), img (the number of images of the step's NEB, chosen in its NEB start tab), note, by (GitHub login), t (when).
+   path), img (the number of images of the step's NEB, chosen in its NEB start tab), ts (start the TS search, OptTS,
+   from the step's SCAN or NEB result: from its point tsat = image, of part tspart of a resumed SCAN; without tsat from
+   mechflow's own maximum / climbing image), note, by (GitHub login), t (when).
    The newest change of an entry wins. An entry with nothing ticked and no note
    is a step whose ticks were taken off; it is kept, so that the change reaches the other browsers.
 
@@ -31,11 +33,16 @@
   var TOKEN = /^[A-Za-z0-9_]{20,255}$/, CODE = /^[A-Za-z0-9_-]{8,128}$/, CLIENT_ID = /^[A-Za-z0-9._-]{8,64}$/;
   var FLAGS = ["neb", "scan", "tsp"], NOTE_MAX = 300, MAX_ENTRIES = 2000, IMG_MIN = 3, IMG_MAX = 200;
   function img(x) { return typeof x === "number" && x % 1 === 0 && x >= IMG_MIN && x <= IMG_MAX ? x : 0; }
+  function whole(x, hi) { return typeof x === "number" && x % 1 === 0 && x >= 1 && x <= hi ? x : 0; }
+  var TSAT_MAX = 999, PART_MAX = 20;
+  var FIELDS = FLAGS.concat(["note", "img", "ts", "tsat", "tspart"]);   // every field of an entry but by and t
   var DEBOUNCE = 1500, RETRIES = 4, TOKEN_LIFE = 8 * 3600, SIGNIN_WAIT = 15 * 60 * 1000;
   var EXPIRED = "sign-in expired, sign in again";
   var ABOUT = "The Step 2 review of the Hydantoin Proposed Mechanisms website, written by the site when a signed-in " +
     "collaborator ticks a start: per chalcogen and step (\"O|S10\"), neb / scan = the NEB / SCAN start is fine, " +
-    "tsp = start the NEB from the TS-guess path, img = the number of images of the step's NEB, note, by = GitHub login, t = when. The newest change of an entry " +
+    "tsp = start the NEB from the TS-guess path, img = the number of images of the step's NEB, ts = start the TS search (OptTS) " +
+    "from the step's SCAN or NEB result (tsat = from that image, tspart = of that part of a resumed SCAN; no tsat: mechflow's " +
+    "maximum or climbing image), note, by = GitHub login, t = when. The newest change of an entry " +
     "wins; an entry with nothing ticked and no note is one whose ticks were taken off.";
   var FILE = location.protocol === "file:";
   /* In a frame (another site showing this page): no sign-in and no stored token, so that a framing page cannot trick
@@ -152,6 +159,9 @@
     var n = text(e.note, NOTE_MAX);
     if (n) r.note = n;
     if (img(e.img)) r.img = e.img;
+    if (e.ts === true) r.ts = true;
+    if (whole(e.tsat, TSAT_MAX)) r.tsat = e.tsat;
+    if (whole(e.tspart, PART_MAX)) r.tspart = e.tspart;
     if (by && typeof e.by === "string" && LOGIN.test(e.by)) r.by = e.by;
     r.t = time(e.t);
     return r;
@@ -162,7 +172,7 @@
     Object.keys(m).forEach(function (k) { if (KEY.test(k) && n++ < MAX_ENTRIES) out[k] = cleanEntry(m[k], by); });
     return out;
   }
-  function blank(e) { return !e || (!e.neb && !e.scan && !e.tsp && !e.note && !e.img); }
+  function blank(e) { return !e || (!e.neb && !e.scan && !e.tsp && !e.note && !e.img && !e.ts && !e.tsat && !e.tspart); }
   function parseDoc(t) {
     if (!String(t).trim()) return {};               // an empty file: nothing yet
     var j, err;
@@ -183,7 +193,7 @@
     var rev = {};
     Object.keys(map).sort(nat).forEach(function (k) {
       var e = map[k], o = {};
-      ["by", "img", "neb", "note", "scan", "t", "tsp"].forEach(function (f) { if (e[f]) o[f] = e[f]; });
+      ["by", "img", "neb", "note", "scan", "t", "ts", "tsat", "tsp", "tspart"].forEach(function (f) { if (e[f]) o[f] = e[f]; });
       rev[k] = o;
     });
     return JSON.stringify({ about: ABOUT, format: FORMAT, review: rev, version: 1 }, null, 1) + "\n";
@@ -257,7 +267,7 @@
     var k = ch + "|" + sid;
     if (!KEY.test(k) || (FLAGS.indexOf(f) < 0 && f !== "note" && f !== "img")) return false;
     var p = pick(k), e = {}, m = clone(localMap());
-    if (p) FLAGS.concat(["note", "img"]).forEach(function (x) { if (p.e[x]) e[x] = p.e[x]; });
+    if (p) FIELDS.forEach(function (x) { if (p.e[x]) e[x] = p.e[x]; });
     if (f === "note") { var n = text(v, NOTE_MAX); if (n) e.note = n; else delete e.note; }
     else if (f === "img") { if (img(v)) e.img = v; else delete e.img; }      // the NEB's images (0 / null: the project's)
     else if (v) {                    // one Step 2 choice per step: ticking one takes the other two off
@@ -270,6 +280,41 @@
     writeLocal(m);
     changed();
     return true;
+  }
+  /* the TS search from the step's SCAN or NEB result (on: tick; image: the point's image, 0 for mechflow's own maximum
+     or climbing image; part: of a resumed SCAN, 0 for one in one part); independent of the Step 2 choice */
+  function setTS(ch, sid, on, image, part) {
+    var k = ch + "|" + sid;
+    if (!KEY.test(k)) return false;
+    var p = pick(k), e = {}, m = clone(localMap());
+    if (p) FIELDS.forEach(function (x) { if (p.e[x]) e[x] = p.e[x]; });
+    delete e.ts; delete e.tsat; delete e.tspart;
+    if (on) {
+      e.ts = true;
+      if (whole(image, TSAT_MAX)) e.tsat = image;
+      if (whole(part, PART_MAX)) e.tspart = part;
+    }
+    e.t = later(p ? p.e.t : "");
+    keep(m, k, e);
+    writeLocal(m);
+    changed();
+    return true;
+  }
+  function clearTS(ch) {           // take off every TS tick of a chalcogen (the Step 2 ticks and notes stay)
+    var m = clone(localMap()), n = 0;
+    keysOf(ch).forEach(function (sid) {
+      var k = ch + "|" + sid, p = pick(k);
+      if (!p || !p.e.ts) return;
+      var e = {};
+      FIELDS.forEach(function (x) { if (p.e[x]) e[x] = p.e[x]; });
+      delete e.ts; delete e.tsat; delete e.tspart;
+      e.t = later(p.e.t);
+      keep(m, k, e);
+      n++;
+    });
+    writeLocal(m);
+    changed();
+    return n;
   }
   function clear(ch) {             // take off every tick and note of a chalcogen
     var m = clone(localMap()), ids = keysOf(ch);
@@ -295,7 +340,7 @@
       var p = pick(k);
       if (has(out, k) || !p || blank(p.e)) return;
       out[k] = {};
-      ["neb", "scan", "tsp", "img", "note", "by", "t"].forEach(function (f) { if (p.e[f]) out[k][f] = p.e[f]; });
+      FIELDS.concat(["by", "t"]).forEach(function (f) { if (p.e[f]) out[k][f] = p.e[f]; });
     });
     return out;
   }
@@ -426,7 +471,8 @@
   function describe(keys, batch, login) {      // the commit message
     var parts = keys.map(function (k) {
       var e = batch[k], q = k.split("|"), what = [e.neb ? "NEB" : "", e.scan ? "SCAN" : "", e.tsp ? "TS path" : ""].filter(Boolean).join(" + ");
-      var extra = (e.img ? " + " + e.img + " images" : "") + (e.note ? " + note" : "");
+      var extra = (e.img ? " + " + e.img + " images" : "") + (e.ts ? " + TS from " + (e.tsat ? "image " + e.tsat + (e.tspart ? " of part " + e.tspart : "") : "the maximum") : "") +
+        (e.note ? " + note" : "");
       return q[0] + " " + q[1] + " " + (what ? what + extra : extra ? extra.slice(3) : "cleared");
     });
     var out = "Step 2 review by @" + login + ": ";
@@ -452,7 +498,7 @@
       keys.forEach(function (k) {               // the newer change of each entry wins
         if (has(d, k) && !newer(batch[k].t, d[k].t)) return;
         var e = { by: login };
-        FLAGS.concat(["note", "img", "t"]).forEach(function (f) { if (batch[k][f]) e[f] = batch[k][f]; });
+        FIELDS.concat(["t"]).forEach(function (f) { if (batch[k][f]) e[f] = batch[k][f]; });
         d[k] = e;
         put.push(k);
       });
@@ -588,7 +634,7 @@
   window.Rv = {
     cfg: CFG, init: init, signIn: startSignIn, signOut: signOut, saveNow: save,
     onChange: function (f) { A.listeners.push(f); },
-    entry: entry, set: set, clear: clear, keys: keysOf, importReview: importReview, all: all,
+    entry: entry, set: set, setTS: setTS, clear: clear, clearTS: clearTS, keys: keysOf, importReview: importReview, all: all,
     get unsaved() { return dirty().length; }, get storedLocally() { return localOK; },
     get shared() { return SHARED; }, get fileMode() { return FILE; },
     get user() { return A.user; }, get hasPush() { return !!(A.user && A.canEdit); },

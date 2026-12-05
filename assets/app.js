@@ -4,7 +4,7 @@
    with GitHub, saved to) the site's GitHub repository, by review.js (window.Rv). */
 (function () {
   "use strict";
-  var S = { ch: "O", tab: "mech", mech: null, zoom: null, top: 100, mts3d: false, ts3d: false, energy: false, elevel: "sp", ezoom: null, nenergy: false, senergy: false, showall: false };   // TS pictures: mechanism view, step windows
+  var S = { ch: "O", tab: "mech", mech: null, zoom: null, top: 100, mts3d: false, ts3d: false, energy: false, elevel: "sp", ezoom: null, nenergy: false, senergy: false, showall: false, tickmode: "step2" };   // TS pictures: mechanism view, step windows
   var $ = function (s, el) { return (el || document).querySelector(s); };
   var $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
   var CHN = { O: "urea", S: "thiourea" };
@@ -16,10 +16,11 @@
       var p = JSON.parse(localStorage.getItem("hpm.prefs") || "{}");
       S.mts3d = p.mts3d === true; S.ts3d = p.ts3d === true; S.energy = p.energy === true; if (p.elevel === "sp" || p.elevel === "dft") S.elevel = p.elevel;
       S.nenergy = p.nenergy === true; S.senergy = p.senergy === true; S.showall = p.showall === true;
+      if (p.tickmode === "ts") S.tickmode = "ts";
     } catch (e) { /* no storage */ }
   })();
   function savePrefs() {
-    try { localStorage.setItem("hpm.prefs", JSON.stringify({ mts3d: S.mts3d, ts3d: S.ts3d, energy: S.energy, elevel: S.elevel, nenergy: S.nenergy, senergy: S.senergy, showall: S.showall })); } catch (e) { /* no storage */ }
+    try { localStorage.setItem("hpm.prefs", JSON.stringify({ mts3d: S.mts3d, ts3d: S.ts3d, energy: S.energy, elevel: S.elevel, nenergy: S.nenergy, senergy: S.senergy, showall: S.showall, tickmode: S.tickmode })); } catch (e) { /* no storage */ }
   }
   /* the Step 2 review: the NEB and SCAN starts that are fine, and a note per step, per chalcogen ({neb, scan, tsp, note,
      by, t, saved}). Kept in the site's GitHub repository (review.js: review.json on the review branch) and saved as you
@@ -720,12 +721,53 @@
             var c = $(".spt[data-k='" + j + "']", box);
             if (c && cur) { cur.setAttribute("cx", c.getAttribute("cx")); cur.setAttribute("cy", c.getAttribute("cy")); }
             pane.dataset.point = j;
+            pane.dispatchEvent(new CustomEvent("ppframe", { detail: j }));
           }
         });
         box.addEventListener("click", function (e) {
           var c = e.target.closest(".spt"); if (c) pane.ppGo(+c.dataset.k);
         });
         var mx = typeof D.max === "number" ? D.max : null, stopped = D.planned && n < D.planned;
+        /* the TS tick (Geoff, 2026-12-06: "set it to obtain TS from scan/neb, the ticks means I am happy to perform TS
+           calculations on those points"): the TS search (OptTS) from the point shown, the maximum unless another one is
+           chosen; kept with the review (ts, tsat = the point's image, tspart = its part of a resumed SCAN) */
+        var tsbar = document.createElement("div");
+        tsbar.className = "review tsreview"; tsbar.dataset.ch = ch; tsbar.dataset.sid = sid;
+        pane.insertBefore(tsbar, box);
+        var curPt = mx !== null ? mx : 0;
+        var ptText = function (j) {
+          return "point " + j + " (image " + D.image[j] + (D.parts > 1 ? " of part " + D.part[j] : "") + ", d = " + D.d[j].toFixed(3) + " Å, ΔE = " + kj(D.e[j]) + " kJ/mol)";
+        };
+        var storedPt = function (r) {            // the point of a tick: its image (and part), else the maximum
+          if (!r.ts) return null;
+          if (!r.tsat) return mx;
+          for (var j = n - 1; j >= 0; j--) if (D.image[j] === r.tsat && (D.part[j] || 1) === (r.tspart || 1)) return j;
+          return -1;
+        };
+        var tsSync = function () {
+          var r = rv(ch, sid), sp = storedPt(r);
+          tsbar.innerHTML = "<label><input type='checkbox' data-ts='1'" + (r.ts ? " checked" : "") + "> Start the TS search (OptTS) from " +
+            (r.ts ? (sp === -1 ? "image " + r.tsat + (r.tspart ? " of part " + r.tspart : "") + " (not in this SCAN result)" :
+              sp === null ? "the maximum (none in this SCAN result)" : (!r.tsat ? "the maximum, " : "") + ptText(sp)) :
+              (curPt === mx ? "the maximum, " : "this point, ") + ptText(curPt)) + "</label>" +
+            (r.ts && sp !== curPt ? " <button data-a='tsuse'>Use point " + curPt + " instead</button>" : "") +
+            (r.ts && sp !== null && sp >= 0 && sp !== curPt ? "<button data-a='tsgo'>Show the ticked point</button>" : "") +
+            (S.tickmode !== "ts" ? " <span class='rvone'>(the Steps table and the network show these ticks when <i>Ticks</i> (top) is set to the TS search)</span>" : "") +
+            "<span class='rvwho'>" + esc(rvWho(r)) + "</span>";
+        };
+        var tsSet = function (on, j) {
+          var atMax = mx !== null && j === mx;
+          Rv.setTS(ch, sid, on, atMax ? 0 : D.image[j], !atMax && D.parts > 1 ? D.part[j] : 0);
+        };
+        tsbar.tsSync = tsSync;
+        tsbar.addEventListener("change", function (e) { if (e.target.dataset.ts) tsSet(e.target.checked, curPt); });
+        tsbar.addEventListener("click", function (e) {
+          var a = e.target.dataset.a;
+          if (a === "tsuse") tsSet(true, curPt);
+          else if (a === "tsgo") { var sp = storedPt(rv(ch, sid)); if (sp !== null && sp >= 0) pane.ppGo(sp); }
+        });
+        pane.addEventListener("ppframe", function (e) { curPt = e.detail; tsSync(); });
+        tsSync();
         $("button[data-a=ts]", pane).hidden = mx === null;           // no maximum: nothing for the button to go to
         var jumps = D.jumps || [], atMax = mx === null ? null : jumps.filter(function (jp) { return jp.n === mx || jp.n + 1 === mx; })[0];
         var jumpText = function (jp) {
@@ -793,6 +835,7 @@
       if (who) who.textContent = rvWho(r);
       var sel = $("select[data-img]", w);
       if (sel && sel.ppSync) sel.ppSync(r);
+      if (w.tsSync) w.tsSync();
     });
   }
 
@@ -1320,7 +1363,7 @@
     $$("tspan.rvtick", net.el).forEach(function (t) { t.parentNode.removeChild(t); });
     $$("g.edge", net.el).forEach(function (g) {
       var m = /^st\|([^|]+)\|/.exec(g.getAttribute("id") || "");
-      if (!m || !happy(rv(S.ch, m[1]))) return;
+      if (!m || !ticked(rv(S.ch, m[1]))) return;
       var lab = Array.prototype.filter.call(g.children, function (c) {
         return c.tagName.toLowerCase() === "text" && c.textContent.indexOf(m[1]) >= 0;
       })[0];
@@ -1869,6 +1912,11 @@
   /* a step you ticked in its window: its NEB start, its SCAN start, or its TS-guess path for the NEB (Geoff, 2026-11-17:
      "if I tick 3D: TS guess and path, then tick the mechanistic step in network and steps") */
   function happy(r) { return !!(r && (r.neb || r.scan || r.tsp)); }
+  /* what the Steps table and the network tick, as the Ticks select says: the Step 2 start (happy), or the TS search from
+     the step's SCAN or NEB result */
+  function ticked(r) { return S.tickmode === "ts" ? !!(r && r.ts) : happy(r); }
+  function tsWhere(r) { return r.tsat ? "image " + r.tsat + (r.tspart ? " of part " + r.tspart : "") : "the maximum"; }
+  function tickedWhat(r) { return S.tickmode === "ts" ? "the TS search from " + tsWhere(r) : happyWhat(r); }
   function happyWhat(r) {
     return [r.neb ? "its NEB start" : "", r.scan ? "its SCAN start" : "", r.tsp ? "its TS-guess path for the NEB" : ""]
       .filter(Boolean).join(", ") + (r.img && !r.scan ? " (" + r.img + " images)" : "");
@@ -1893,9 +1941,9 @@
       if ((q && t.indexOf(q) < 0) || (hideBad() && st[s].fails && st[s].fails.length)) return;
       var r0 = rv(S.ch, s), used = st[s].used_by.filter(function (m) { return baseMech(m); }).join(", ");
       rows.push({ key: [s, chText(st[s].name).toLowerCase(), st[s].reaction, used,
-                        st[s].neb === true ? (st[s].neb_flags ? 1 : 0) : 2, happy(r0) ? 0 : (r0.tsp ? 1 : (r0.note ? 2 : ""))], html:
+                        st[s].neb === true ? (st[s].neb_flags ? 1 : 0) : 2, ticked(r0) ? 0 : (S.tickmode === "ts" ? (st[s].scanres ? 1 : "") : (r0.tsp ? 1 : (r0.note ? 2 : "")))], html:
       "<tr data-t='" + esc(s) + "'><td class='id' style='color:" + esc(st[s].colour) + "'>" + esc(s) +
-        (happy(r0) ? " <span class='rvtick' title='ticked: " + esc(happyWhat(r0) + (rvWho(r0) ? " (" + rvWho(r0) + ")" : "")) + "'>&#10003;</span>" : "") +
+        (ticked(r0) ? " <span class='rvtick' title='ticked: " + esc(tickedWhat(r0) + (rvWho(r0) ? " (" + rvWho(r0) + ")" : "")) + "'>&#10003;</span>" : "") +
         "</td><td>" + esc(chText(st[s].name)) +
         (st[s].fails && st[s].fails.length ? " <span class='xfail'>&#10007; cannot happen as drawn: " + esc(st[s].fails.join(", ")) + " does not hold (DFT)</span>" : "") +
         "</td><td>" + esc(st[s].reaction) +
@@ -1905,6 +1953,10 @@
          : "<span class='nebno' title='" + esc(typeof st[s].neb === "string" ? st[s].neb : "") + "'>&ndash;</span>") + "</td><td class='rv" +
         (r0.t && !r0.saved && Rv.shared ? " rvlocal' title='not saved to the repository yet (sign in with GitHub to save it)'>" : "'>") +
         (function (r) {
+          if (S.tickmode === "ts")
+            return (r.ts ? "<span class='rvok'>TS&nbsp;&#10003;</span> <span class='rvts'>from " + esc(tsWhere(r)) + "</span> " :
+              st[s].scanres ? "<span class='rvtsno' title='a SCAN result is on the site: tick its TS search in the step window (SCAN result)'>SCAN result</span> " : "") +
+              (r.note ? "<span class='rvnote' title='" + esc(r.note) + "'>&#9998;&nbsp;" + esc(r.note.length > 40 ? r.note.slice(0, 39) + "\u2026" : r.note) + "</span>" : "");
           return (r.neb ? "<span class='rvok'>NEB&nbsp;&#10003;</span> " : "") + (r.scan ? "<span class='rvok'>SCAN&nbsp;&#10003;</span> " : "") +
             (r.tsp ? "<span class='rvtsp' title='start its NEB from the TS-guess path (send the list to Claude)'>TS&nbsp;path</span> " : "") +
             (r.img ? "<span class='rvimg' title='the number of images of its NEB (chosen in 3D: NEB start)'>" + r.img + "&nbsp;images</span> " : "") +
@@ -1977,9 +2029,59 @@
       imgs.map(function (sid) { return sid + " " + rv(ch, sid).img + " (now " + steps[sid].nimages + ")"; }).join(", "));
     return out.join("\n");
   }
+  /* the lines for the TS searches you ticked: mechflow's maximum with 'approve --guess'; another point with 'next <step>
+     --image k' (--force where an OptTS was written already: the old one is kept as Step3_Opt_TS_old1) */
+  function tsCommands(ch) {
+    var steps = M().steps, approve = [], lines = [], warn = [];
+    reviewKeys(ch).forEach(function (sid) {
+      var r = rv(ch, sid), R = (steps[sid] || {}).scanres;
+      if (!r.ts) return;
+      if (!R) { warn.push(sid + " (no SCAN result on the site)"); return; }
+      if (!r.tsat && (R.max === null || R.max === undefined)) { warn.push(sid + " (its SCAN has no maximum: choose a point)"); return; }
+      var im = r.tsat || R.imax, part = r.tsat ? (r.tspart || 1) : (R.pmax || 1), optts = R.stage === "OptTS";
+      var shadow = (R.pimg || []).slice(part).some(function (hi) { return hi >= im; });     // a later part has that image too
+      if (shadow) {
+        warn.push(sid + " (image " + im + " of part " + part + ": a later part has an image " + im + " too, and 'mechflow next --image " + im +
+          "' would take that one; ask Claude)");
+        return;
+      }
+      if (!r.tsat && !optts) approve.push(sid);
+      else lines.push("mechflow next " + sid + " --image " + im + (optts ? " --force" : "") + "    # " +
+        (r.tsat ? "image " + im + (part > 1 ? " of part " + part : "") : "the maximum (image " + im + ")") +
+        (optts ? "; replaces the OptTS that was written (kept as Step3_Opt_TS_old1)" : ""));
+    });
+    var out = ["# the " + CHN[ch] + " project (Ch_" + ch + "): the TS searches (OptTS) you ticked; run these in its folder on the cluster"];
+    if (approve.length) out.push("mechflow approve " + approve.join(" ") + " --guess    # from mechflow's maximum");
+    out = out.concat(lines);
+    out.push(approve.length ? "mechflow next && mechflow submit" : lines.length ? "mechflow submit" : "# (no TS search ticked yet)");
+    if (warn.length) out.push("# not written: " + warn.join("; "));
+    return out.join("\n");
+  }
+  function tsPanel(el) {
+    var st = M().steps, ids = reviewKeys(S.ch).filter(function (sid) { return rv(S.ch, sid).ts; });
+    var res = Object.keys(st).filter(function (s) { return st[s].scanres; }).sort(nat);
+    var todo = res.filter(function (s) { return !rv(S.ch, s).ts; });
+    var open = el.dataset.open === "1";
+    var link = function (s) { return "<a href='#' data-step='" + esc(s) + "' data-pane='r'>" + esc(s) + "</a>"; };
+    el.innerHTML = "<b>TS review</b> (" + esc(CHN[S.ch]) + "): " + ids.length + " step" + (ids.length === 1 ? "" : "s") +
+      " ticked to start the TS search (OptTS) from " + (ids.length === 1 ? "its" : "their") + " SCAN result" +
+      " (from the maximum unless another point was chosen). Tick it in the step window (<i>SCAN result</i>). " +
+      "<button data-r='cmd'>" + (open ? "Hide" : "Show") + " the mechflow lines</button><button data-r='dl'>Download</button>" +
+      "<button data-r='imp'>Import</button><button data-r='clear'>Clear the TS ticks (" + esc(CHN[S.ch]) + ")</button>" +
+      "<input type='file' accept='.json,application/json' hidden>" +
+      "<div class='note'>" + reviewWhere() + " The Step 2 ticks stay as they are: set <i>Ticks</i> (top) back to the Step 2 start to see them.</div>" +
+      (open ? "<pre class='rvcmd'>" + esc(tsCommands(S.ch)) + "</pre><button data-r='copy'>Copy</button>" : "") +
+      "<div class='rvtodo rvscans'><b>SCAN results not ticked for the TS search yet</b> (" + todo.length + " of " + res.length + "): " +
+      (todo.length ? todo.map(function (s) {
+        var R = st[s].scanres;
+        return link(s) + (R.max === null || R.max === undefined ? "<span class='rvnomax' title='no maximum: choose a point'>*</span>" : "");
+      }).join(" ") : "none") + (todo.some(function (s) { return st[s].scanres.max === null || st[s].scanres.max === undefined; }) ?
+        " <span class='note'>(* no maximum: choose a point)</span>" : "") + "</div>";
+  }
   function reviewPanel() {
     var el = $("#review");
     if (!el) return;
+    if (S.tickmode === "ts") { tsPanel(el); return; }
     var ids = reviewKeys(S.ch), nN = 0, nS = 0, nT = 0, nP = 0, nI = 0;
     ids.forEach(function (sid) { var r = rv(S.ch, sid); if (r.neb) nN++; if (r.scan) nS++; if (r.note) nT++; if (r.tsp) nP++; if (r.img) nI++; });
     var open = el.dataset.open === "1";
@@ -2040,6 +2142,12 @@
         setTimeout(function () { URL.revokeObjectURL(link.href); link.remove(); }, 1000);
       } else if (a === "imp") $("input[type=file]", el).click();
       else if (a === "clear") {
+        if (S.tickmode === "ts") {                     // only the TS ticks: the Step 2 ticks and the notes stay
+          if (!confirm("Take off every TS tick for the " + CHN[S.ch] + "?" + (Rv.hasPush ? " They come off in the site's repository too." : "") +
+                       " (The Step 2 ticks and the notes stay.)")) return;
+          Rv.clearTS(S.ch);
+          return;
+        }
         if (!confirm("Take off every tick and note for the " + CHN[S.ch] + "?" + (Rv.hasPush ? " They come off in the site's repository too." : "") +
                      " (Download them first to keep a copy.)")) return;
         Rv.clear(S.ch);
@@ -2102,6 +2210,12 @@
     if (NW() && (net.el || net.ch)) { routeList(); highlight(); }
   }
   $("#showall").addEventListener("change", function () { setShowAll(this.checked); });
+  function setTickMode(m) {          // the Ticks select: the Step 2 start, or the TS search from the SCAN / NEB result
+    S.tickmode = m === "ts" ? "ts" : "step2";
+    $("#tickmode").value = S.tickmode; savePrefs();
+    tables(); tickArrows(); refreshBars();
+  }
+  $("#tickmode").addEventListener("change", function () { setTickMode(this.value); });
   $("#q").addEventListener("input", function () {
     famList(); tables(); if (net.ch) routeList();
     var up = query().toUpperCase();
@@ -2174,6 +2288,8 @@
   if (H.view === "energy" || H.view === "mech") S.energy = H.view === "energy";   // #view=: drawing or energy diagram
   if (H.level === "sp" || H.level === "dft") S.elevel = H.level;                  // #level=: the energies' level
   if (H.nview === "energy" || H.nview === "net") S.nenergy = H.nview === "energy"; // #nview=: network or energy landscape
+  if (H.ticks === "ts" || H.ticks === "step2") S.tickmode = H.ticks;               // #ticks=ts: what a tick means
+  $("#tickmode").value = S.tickmode;
   if (H.all === "1" || H.all === "0") S.showall = H.all === "1";                  // #all=1: show what will not work too
   if ((H.m && baseMech(H.m) && !mechOK(H.m)) || (H.route && NW() && routeOf(H.route) && (routeOf(H.route).fails || []).length))
     S.showall = true;                                                             // a link to something hidden shows it
