@@ -752,15 +752,32 @@
               (curPt === mx ? "the maximum, " : "this point, ") + ptText(curPt)) + "</label>" +
             (r.ts && sp !== curPt ? " <button data-a='tsuse'>Use point " + curPt + " instead</button>" : "") +
             (r.ts && sp !== null && sp >= 0 && sp !== curPt ? "<button data-a='tsgo'>Show the ticked point</button>" : "") +
-            (S.tickmode !== "ts" ? " <span class='rvone'>(the Steps table and the network show these ticks when <i>Ticks</i> (top) is set to the TS search)</span>" : "") +
+            "<div class='tsnebrow'><label><input type='checkbox' data-tsneb='1'" + (r.tsneb ? " checked" : "") + (nebok === true ? "" : " disabled") +
+            "> Or retry with an NEB starting from this SCAN's points:</label> <select data-tsnebn aria-label='images of the NEB from the SCAN'" +
+            (nebok === true ? "" : " disabled") + ">" + [11, 15, 23, 31, 47, 50, 63, 100].map(function (k) {
+              return "<option value='" + k + "'" + (k === (r.tsneb ? (r.tsnebn || 50) : nebN) ? " selected" : "") + ">" + k + "</option>";
+            }).join("") + "</select> images between its first and last point, spaced evenly along the SCAN" +
+            (nebok === true ? (st.nebscan ? " <span class='rvone'>(built: " + st.nebscan + " images; <i>3D: NEB start</i> shows it)</span>" : "") :
+              " <span class='scanbad'>Not possible: " + esc(String(nebok || "")) + ".</span>") + "</div>" +
+            "<div class='rvone'>One choice after the SCAN: the TS search from a point, or the NEB retry." +
+            (S.tickmode !== "ts" ? " The Steps table and the network show these ticks when <i>Ticks</i> (top) is set to the TS search." : "") + "</div>" +
             "<span class='rvwho'>" + esc(rvWho(r)) + "</span>";
         };
+        var nebok = (st.scanres || {}).nebok, nebN = 50;
         var tsSet = function (on, j) {
           var atMax = mx !== null && j === mx;
           Rv.setTS(ch, sid, on, atMax ? 0 : D.image[j], !atMax && D.parts > 1 ? D.part[j] : 0);
         };
         tsbar.tsSync = tsSync;
-        tsbar.addEventListener("change", function (e) { if (e.target.dataset.ts) tsSet(e.target.checked, curPt); });
+        tsbar.addEventListener("change", function (e) {
+          var t = e.target, sel = $("select[data-tsnebn]", tsbar);
+          if (t.dataset.ts) tsSet(t.checked, curPt);
+          else if (t.dataset.tsneb) Rv.setTSNEB(ch, sid, t.checked, sel ? +sel.value : 50);
+          else if (t.hasAttribute("data-tsnebn")) {
+            nebN = +t.value;
+            if (rv(ch, sid).tsneb) Rv.setTSNEB(ch, sid, true, nebN);
+          }
+        });
         tsbar.addEventListener("click", function (e) {
           var a = e.target.dataset.a;
           if (a === "tsuse") tsSet(true, curPt);
@@ -1914,9 +1931,12 @@
   function happy(r) { return !!(r && (r.neb || r.scan || r.tsp)); }
   /* what the Steps table and the network tick, as the Ticks select says: the Step 2 start (happy), or the TS search from
      the step's SCAN or NEB result */
-  function ticked(r) { return S.tickmode === "ts" ? !!(r && r.ts) : happy(r); }
+  function ticked(r) { return S.tickmode === "ts" ? !!(r && (r.ts || r.tsneb)) : happy(r); }
   function tsWhere(r) { return r.tsat ? "image " + r.tsat + (r.tspart ? " of part " + r.tspart : "") : "the maximum"; }
-  function tickedWhat(r) { return S.tickmode === "ts" ? "the TS search from " + tsWhere(r) : happyWhat(r); }
+  function tickedWhat(r) {
+    return S.tickmode !== "ts" ? happyWhat(r) : r.tsneb ? "a retry with an NEB from its SCAN's points (" + (r.tsnebn || 50) + " images)" :
+      "the TS search from " + tsWhere(r);
+  }
   function happyWhat(r) {
     return [r.neb ? "its NEB start" : "", r.scan ? "its SCAN start" : "", r.tsp ? "its TS-guess path for the NEB" : ""]
       .filter(Boolean).join(", ") + (r.img && !r.scan ? " (" + r.img + " images)" : "");
@@ -1955,6 +1975,7 @@
         (function (r) {
           if (S.tickmode === "ts")
             return (r.ts ? "<span class='rvok'>TS&nbsp;&#10003;</span> <span class='rvts'>from " + esc(tsWhere(r)) + "</span> " :
+              r.tsneb ? "<span class='rvok'>NEB&nbsp;&#10003;</span> <span class='rvts'>from the SCAN, " + (r.tsnebn || 50) + " images</span> " :
               st[s].scanres ? "<span class='rvtsno' title='a SCAN result is on the site: tick its TS search in the step window (SCAN result)'>SCAN result</span> " : "") +
               (r.note ? "<span class='rvnote' title='" + esc(r.note) + "'>&#9998;&nbsp;" + esc(r.note.length > 40 ? r.note.slice(0, 39) + "\u2026" : r.note) + "</span>" : "");
           return (r.neb ? "<span class='rvok'>NEB&nbsp;&#10003;</span> " : "") + (r.scan ? "<span class='rvok'>SCAN&nbsp;&#10003;</span> " : "") +
@@ -2032,9 +2053,16 @@
   /* the lines for the TS searches you ticked: mechflow's maximum with 'approve --guess'; another point with 'next <step>
      --image k' (--force where an OptTS was written already: the old one is kept as Step3_Opt_TS_old1) */
   function tsCommands(ch) {
-    var steps = M().steps, approve = [], lines = [], warn = [];
+    var steps = M().steps, approve = [], lines = [], warn = [], nebs = [], nebTodo = [], nebNo = [];
     reviewKeys(ch).forEach(function (sid) {
       var r = rv(ch, sid), R = (steps[sid] || {}).scanres;
+      if (r.tsneb) {                       // an NEB from the SCAN's points: built on the Mac with that many images?
+        var nn = r.tsnebn || 50;
+        if (!R || R.nebok !== true) nebNo.push(sid + " (" + (R ? R.nebok : "no SCAN result on the site") + ")");
+        else if ((steps[sid] || {}).nebscan === nn) nebs.push(sid);
+        else nebTodo.push(sid + " (" + nn + " images)");
+        return;
+      }
       if (!r.ts) return;
       if (!R) { warn.push(sid + " (no SCAN result on the site)"); return; }
       if (!r.tsat && (R.max === null || R.max === undefined)) { warn.push(sid + " (its SCAN has no maximum: choose a point)"); return; }
@@ -2050,22 +2078,27 @@
         (r.tsat ? "image " + im + (part > 1 ? " of part " + part : "") : "the maximum (image " + im + ")") +
         (optts ? "; replaces the OptTS that was written (kept as Step3_Opt_TS_old1)" : ""));
     });
-    var out = ["# the " + CHN[ch] + " project (Ch_" + ch + "): the TS searches (OptTS) you ticked; run these in its folder on the cluster"];
+    var out = ["# the " + CHN[ch] + " project (Ch_" + ch + "): the TS searches (OptTS) and NEB retries you ticked; run these in its folder on the cluster"];
     if (approve.length) out.push("mechflow approve " + approve.join(" ") + " --guess    # from mechflow's maximum");
     out = out.concat(lines);
-    out.push(approve.length ? "mechflow next && mechflow submit" : lines.length ? "mechflow submit" : "# (no TS search ticked yet)");
+    if (nebs.length) out.push("mechflow approve " + nebs.join(" ") + " --start --note 'NEB from the SCAN points'    # after copying neb/ and project.yaml (RUN_ON_MAHUIKA.md)");
+    out.push(approve.length || nebs.length ? "mechflow next && mechflow submit" : lines.length ? "mechflow submit" : "# (nothing ticked yet)");
     if (warn.length) out.push("# not written: " + warn.join("; "));
+    if (nebTodo.length) out.push("# NEB from the SCAN's points, to be built on the Mac (ask Claude): " + nebTodo.join(", "));
+    if (nebNo.length) out.push("# NEB from the SCAN not possible: " + nebNo.join("; "));
     return out.join("\n");
   }
   function tsPanel(el) {
     var st = M().steps, ids = reviewKeys(S.ch).filter(function (sid) { return rv(S.ch, sid).ts; });
+    var nb = reviewKeys(S.ch).filter(function (sid) { return rv(S.ch, sid).tsneb; });
     var res = Object.keys(st).filter(function (s) { return st[s].scanres; }).sort(nat);
-    var todo = res.filter(function (s) { return !rv(S.ch, s).ts; });
+    var todo = res.filter(function (s) { return !rv(S.ch, s).ts && !rv(S.ch, s).tsneb; });
     var open = el.dataset.open === "1";
     var link = function (s) { return "<a href='#' data-step='" + esc(s) + "' data-pane='r'>" + esc(s) + "</a>"; };
     el.innerHTML = "<b>TS review</b> (" + esc(CHN[S.ch]) + "): " + ids.length + " step" + (ids.length === 1 ? "" : "s") +
       " ticked to start the TS search (OptTS) from " + (ids.length === 1 ? "its" : "their") + " SCAN result" +
-      " (from the maximum unless another point was chosen). Tick it in the step window (<i>SCAN result</i>). " +
+      " (from the maximum unless another point was chosen), " + nb.length + " to retry with an NEB from " + (nb.length === 1 ? "its" : "their") +
+      " SCAN's points. Tick it in the step window (<i>SCAN result</i>). " +
       "<button data-r='cmd'>" + (open ? "Hide" : "Show") + " the mechflow lines</button><button data-r='dl'>Download</button>" +
       "<button data-r='imp'>Import</button><button data-r='clear'>Clear the TS ticks (" + esc(CHN[S.ch]) + ")</button>" +
       "<input type='file' accept='.json,application/json' hidden>" +

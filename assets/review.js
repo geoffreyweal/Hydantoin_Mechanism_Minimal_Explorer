@@ -8,7 +8,8 @@
    one entry per chalcogen and step: neb / scan (the NEB / SCAN start is fine), tsp (start the NEB from the TS-guess
    path), img (the number of images of the step's NEB, chosen in its NEB start tab), ts (start the TS search, OptTS,
    from the step's SCAN or NEB result: from its point tsat = image, of part tspart of a resumed SCAN; without tsat from
-   mechflow's own maximum / climbing image), note, by (GitHub login), t (when).
+   mechflow's own maximum / climbing image), tsneb (instead: retry with an NEB whose starting path is the step's SCAN,
+   tsnebn images between its first and last point, else 50), note, by (GitHub login), t (when).
    The newest change of an entry wins. An entry with nothing ticked and no note
    is a step whose ticks were taken off; it is kept, so that the change reaches the other browsers.
 
@@ -35,14 +36,15 @@
   function img(x) { return typeof x === "number" && x % 1 === 0 && x >= IMG_MIN && x <= IMG_MAX ? x : 0; }
   function whole(x, hi) { return typeof x === "number" && x % 1 === 0 && x >= 1 && x <= hi ? x : 0; }
   var TSAT_MAX = 999, PART_MAX = 20;
-  var FIELDS = FLAGS.concat(["note", "img", "ts", "tsat", "tspart"]);   // every field of an entry but by and t
+  var FIELDS = FLAGS.concat(["note", "img", "ts", "tsat", "tspart", "tsneb", "tsnebn"]);   // every field but by and t
   var DEBOUNCE = 1500, RETRIES = 4, TOKEN_LIFE = 8 * 3600, SIGNIN_WAIT = 15 * 60 * 1000;
   var EXPIRED = "sign-in expired, sign in again";
   var ABOUT = "The Step 2 review of the Hydantoin Proposed Mechanisms website, written by the site when a signed-in " +
     "collaborator ticks a start: per chalcogen and step (\"O|S10\"), neb / scan = the NEB / SCAN start is fine, " +
     "tsp = start the NEB from the TS-guess path, img = the number of images of the step's NEB, ts = start the TS search (OptTS) " +
     "from the step's SCAN or NEB result (tsat = from that image, tspart = of that part of a resumed SCAN; no tsat: mechflow's " +
-    "maximum or climbing image), note, by = GitHub login, t = when. The newest change of an entry " +
+    "maximum or climbing image), tsneb = instead retry with an NEB starting from the step's SCAN (tsnebn images between " +
+    "its first and last point; none: 50), note, by = GitHub login, t = when. The newest change of an entry " +
     "wins; an entry with nothing ticked and no note is one whose ticks were taken off.";
   var FILE = location.protocol === "file:";
   /* In a frame (another site showing this page): no sign-in and no stored token, so that a framing page cannot trick
@@ -162,6 +164,8 @@
     if (e.ts === true) r.ts = true;
     if (whole(e.tsat, TSAT_MAX)) r.tsat = e.tsat;
     if (whole(e.tspart, PART_MAX)) r.tspart = e.tspart;
+    if (e.tsneb === true) r.tsneb = true;
+    if (img(e.tsnebn)) r.tsnebn = e.tsnebn;
     if (by && typeof e.by === "string" && LOGIN.test(e.by)) r.by = e.by;
     r.t = time(e.t);
     return r;
@@ -172,7 +176,7 @@
     Object.keys(m).forEach(function (k) { if (KEY.test(k) && n++ < MAX_ENTRIES) out[k] = cleanEntry(m[k], by); });
     return out;
   }
-  function blank(e) { return !e || (!e.neb && !e.scan && !e.tsp && !e.note && !e.img && !e.ts && !e.tsat && !e.tspart); }
+  function blank(e) { return !e || (!e.neb && !e.scan && !e.tsp && !e.note && !e.img && !e.ts && !e.tsat && !e.tspart && !e.tsneb && !e.tsnebn); }
   function parseDoc(t) {
     if (!String(t).trim()) return {};               // an empty file: nothing yet
     var j, err;
@@ -193,7 +197,7 @@
     var rev = {};
     Object.keys(map).sort(nat).forEach(function (k) {
       var e = map[k], o = {};
-      ["by", "img", "neb", "note", "scan", "t", "ts", "tsat", "tsp", "tspart"].forEach(function (f) { if (e[f]) o[f] = e[f]; });
+      ["by", "img", "neb", "note", "scan", "t", "ts", "tsat", "tsneb", "tsnebn", "tsp", "tspart"].forEach(function (f) { if (e[f]) o[f] = e[f]; });
       rev[k] = o;
     });
     return JSON.stringify({ about: ABOUT, format: FORMAT, review: rev, version: 1 }, null, 1) + "\n";
@@ -290,9 +294,28 @@
     if (p) FIELDS.forEach(function (x) { if (p.e[x]) e[x] = p.e[x]; });
     delete e.ts; delete e.tsat; delete e.tspart;
     if (on) {
+      delete e.tsneb; delete e.tsnebn;     // one choice after the SCAN: the TS search, or an NEB retry
       e.ts = true;
       if (whole(image, TSAT_MAX)) e.tsat = image;
       if (whole(part, PART_MAX)) e.tspart = part;
+    }
+    e.t = later(p ? p.e.t : "");
+    keep(m, k, e);
+    writeLocal(m);
+    changed();
+    return true;
+  }
+  /* retry with an NEB starting from the step's SCAN (on: tick; n: images between its first and last point, 0 for 50) */
+  function setTSNEB(ch, sid, on, n) {
+    var k = ch + "|" + sid;
+    if (!KEY.test(k)) return false;
+    var p = pick(k), e = {}, m = clone(localMap());
+    if (p) FIELDS.forEach(function (x) { if (p.e[x]) e[x] = p.e[x]; });
+    delete e.tsneb; delete e.tsnebn;
+    if (on) {
+      delete e.ts; delete e.tsat; delete e.tspart;
+      e.tsneb = true;
+      if (img(n)) e.tsnebn = n;
     }
     e.t = later(p ? p.e.t : "");
     keep(m, k, e);
@@ -304,10 +327,10 @@
     var m = clone(localMap()), n = 0;
     keysOf(ch).forEach(function (sid) {
       var k = ch + "|" + sid, p = pick(k);
-      if (!p || !p.e.ts) return;
+      if (!p || !(p.e.ts || p.e.tsneb)) return;
       var e = {};
       FIELDS.forEach(function (x) { if (p.e[x]) e[x] = p.e[x]; });
-      delete e.ts; delete e.tsat; delete e.tspart;
+      delete e.ts; delete e.tsat; delete e.tspart; delete e.tsneb; delete e.tsnebn;
       e.t = later(p.e.t);
       keep(m, k, e);
       n++;
@@ -472,6 +495,7 @@
     var parts = keys.map(function (k) {
       var e = batch[k], q = k.split("|"), what = [e.neb ? "NEB" : "", e.scan ? "SCAN" : "", e.tsp ? "TS path" : ""].filter(Boolean).join(" + ");
       var extra = (e.img ? " + " + e.img + " images" : "") + (e.ts ? " + TS from " + (e.tsat ? "image " + e.tsat + (e.tspart ? " of part " + e.tspart : "") : "the maximum") : "") +
+        (e.tsneb ? " + NEB from the SCAN (" + (e.tsnebn || 50) + " images)" : "") +
         (e.note ? " + note" : "");
       return q[0] + " " + q[1] + " " + (what ? what + extra : extra ? extra.slice(3) : "cleared");
     });
@@ -634,7 +658,7 @@
   window.Rv = {
     cfg: CFG, init: init, signIn: startSignIn, signOut: signOut, saveNow: save,
     onChange: function (f) { A.listeners.push(f); },
-    entry: entry, set: set, setTS: setTS, clear: clear, clearTS: clearTS, keys: keysOf, importReview: importReview, all: all,
+    entry: entry, set: set, setTS: setTS, setTSNEB: setTSNEB, clear: clear, clearTS: clearTS, keys: keysOf, importReview: importReview, all: all,
     get unsaved() { return dirty().length; }, get storedLocally() { return localOK; },
     get shared() { return SHARED; }, get fileMode() { return FILE; },
     get user() { return A.user; }, get hasPush() { return !!(A.user && A.canEdit); },
