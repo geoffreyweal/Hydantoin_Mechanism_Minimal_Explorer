@@ -1,5 +1,5 @@
 {
- "about": "The Step 2 review of the Hydantoin Proposed Mechanisms website, written by the site when a signed-in collaborator ticks a start: per chalcogen and step (\"O|S10\"), neb / scan = the NEB / SCAN start is fine, tsp = start the NEB from the TS-guess path, img = the number of images of the step's NEB, ts = start the TS search (OptTS) from the step's SCAN or NEB result (tsat = from that image, tspart = of that part of a resumed SCAN; no tsat: mechflow's maximum or climbing image), note, by = GitHub login, t = when. The newest change of an entry wins; an entry with nothing ticked and no note is one whose ticks were taken off.",
+ "about": "The Step 2 review of the Hydantoin Proposed Mechanisms website, written by the site when a signed-in collaborator ticks a start: per chalcogen and step (\"O|S10\"), neb / scan = the NEB / SCAN start is fine, tsp = start the NEB from the TS-guess path, img = the number of images of the step's NEB, ts = start the TS search (OptTS) from the step's SCAN or NEB result (tsat = from that image, tspart = of that part of a resumed SCAN; no tsat: mechflow's maximum or climbing image), tsneb = instead retry with an NEB starting from the step's SCAN (tsnebn images between its first and last point; none: 50), note, by = GitHub login, t = when. The newest change of an entry wins; an entry with nothing ticked and no note is one whose ticks were taken off.",
  "format": "hydantoin-minimal-review",
  "review": {
   "O|S1": {
@@ -188,7 +188,9 @@
   "O|S26": {
    "by": "geoffreyweal",
    "scan": true,
-   "t": "2026-11-16T22:52:43.567Z"
+   "t": "2026-12-05T22:53:35.999Z",
+   "tsneb": true,
+   "tsnebn": 50
   },
   "O|S27": {
    "by": "geoffreyweal",
