@@ -8,8 +8,9 @@
    one entry per chalcogen and step: neb / scan (the NEB / SCAN start is fine), tsp (start the NEB from the TS-guess
    path), img (the number of images of the step's NEB, chosen in its NEB start tab), ts (start the TS search, OptTS,
    from the step's SCAN or NEB result: from its point tsat = image, of part tspart of a resumed SCAN; without tsat from
-   mechflow's own maximum / climbing image), tsneb (instead: retry with an NEB whose starting path is the step's SCAN,
-   tsnebn images between its first and last point, else 50), note, by (GitHub login), t (when).
+   mechflow's own maximum / climbing image; tsfrom "neb" when it is from the step's NEB result, else from its SCAN result),
+   tsneb (instead: retry with an NEB whose starting path is the step's SCAN, tsnebn images between its first and last
+   point, else 50; a TS tick from that NEB's result keeps it), note, by (GitHub login), t (when).
    The newest change of an entry wins. An entry with nothing ticked and no note
    is a step whose ticks were taken off; it is kept, so that the change reaches the other browsers.
 
@@ -36,15 +37,16 @@
   function img(x) { return typeof x === "number" && x % 1 === 0 && x >= IMG_MIN && x <= IMG_MAX ? x : 0; }
   function whole(x, hi) { return typeof x === "number" && x % 1 === 0 && x >= 1 && x <= hi ? x : 0; }
   var TSAT_MAX = 999, PART_MAX = 20;
-  var FIELDS = FLAGS.concat(["note", "img", "ts", "tsat", "tspart", "tsneb", "tsnebn"]);   // every field but by and t
+  var FIELDS = FLAGS.concat(["note", "img", "ts", "tsat", "tspart", "tsfrom", "tsneb", "tsnebn"]);   // every field but by and t
   var DEBOUNCE = 1500, RETRIES = 4, TOKEN_LIFE = 8 * 3600, SIGNIN_WAIT = 15 * 60 * 1000;
   var EXPIRED = "sign-in expired, sign in again";
   var ABOUT = "The Step 2 review of the Hydantoin Proposed Mechanisms website, written by the site when a signed-in " +
     "collaborator ticks a start: per chalcogen and step (\"O|S10\"), neb / scan = the NEB / SCAN start is fine, " +
     "tsp = start the NEB from the TS-guess path, img = the number of images of the step's NEB, ts = start the TS search (OptTS) " +
     "from the step's SCAN or NEB result (tsat = from that image, tspart = of that part of a resumed SCAN; no tsat: mechflow's " +
-    "maximum or climbing image), tsneb = instead retry with an NEB starting from the step's SCAN (tsnebn images between " +
-    "its first and last point; none: 50), note, by = GitHub login, t = when. The newest change of an entry " +
+    "maximum or climbing image; tsfrom = \"neb\" when from its NEB result, else from its SCAN result), tsneb = instead retry " +
+    "with an NEB starting from the step's SCAN (tsnebn images between its first and last point; none: 50; a TS tick from that " +
+    "NEB's result keeps it), note, by = GitHub login, t = when. The newest change of an entry " +
     "wins; an entry with nothing ticked and no note is one whose ticks were taken off.";
   var FILE = location.protocol === "file:";
   /* In a frame (another site showing this page): no sign-in and no stored token, so that a framing page cannot trick
@@ -164,6 +166,7 @@
     if (e.ts === true) r.ts = true;
     if (whole(e.tsat, TSAT_MAX)) r.tsat = e.tsat;
     if (whole(e.tspart, PART_MAX)) r.tspart = e.tspart;
+    if (e.tsfrom === "neb" && r.ts) { r.tsfrom = "neb"; delete r.tspart; }     // an NEB has no parts
     if (e.tsneb === true) r.tsneb = true;
     if (img(e.tsnebn)) r.tsnebn = e.tsnebn;
     if (by && typeof e.by === "string" && LOGIN.test(e.by)) r.by = e.by;
@@ -176,7 +179,7 @@
     Object.keys(m).forEach(function (k) { if (KEY.test(k) && n++ < MAX_ENTRIES) out[k] = cleanEntry(m[k], by); });
     return out;
   }
-  function blank(e) { return !e || (!e.neb && !e.scan && !e.tsp && !e.note && !e.img && !e.ts && !e.tsat && !e.tspart && !e.tsneb && !e.tsnebn); }
+  function blank(e) { return !e || (!e.neb && !e.scan && !e.tsp && !e.note && !e.img && !e.ts && !e.tsat && !e.tspart && !e.tsfrom && !e.tsneb && !e.tsnebn); }
   function parseDoc(t) {
     if (!String(t).trim()) return {};               // an empty file: nothing yet
     var j, err;
@@ -197,7 +200,7 @@
     var rev = {};
     Object.keys(map).sort(nat).forEach(function (k) {
       var e = map[k], o = {};
-      ["by", "img", "neb", "note", "scan", "t", "ts", "tsat", "tsneb", "tsnebn", "tsp", "tspart"].forEach(function (f) { if (e[f]) o[f] = e[f]; });
+      ["by", "img", "neb", "note", "scan", "t", "ts", "tsat", "tsfrom", "tsneb", "tsnebn", "tsp", "tspart"].forEach(function (f) { if (e[f]) o[f] = e[f]; });
       rev[k] = o;
     });
     return JSON.stringify({ about: ABOUT, format: FORMAT, review: rev, version: 1 }, null, 1) + "\n";
@@ -286,18 +289,21 @@
     return true;
   }
   /* the TS search from the step's SCAN or NEB result (on: tick; image: the point's image, 0 for mechflow's own maximum
-     or climbing image; part: of a resumed SCAN, 0 for one in one part); independent of the Step 2 choice */
-  function setTS(ch, sid, on, image, part) {
+     or climbing image; part: of a resumed SCAN, 0 for one in one part; src: "neb" from its NEB result, else its SCAN
+     result); independent of the Step 2 choice. From the SCAN it replaces an NEB retry (one choice after a SCAN); from
+     the NEB it keeps it (the NEB may be that retry, and the generator builds its path from the tsneb tick) */
+  function setTS(ch, sid, on, image, part, src) {
     var k = ch + "|" + sid;
     if (!KEY.test(k)) return false;
     var p = pick(k), e = {}, m = clone(localMap());
     if (p) FIELDS.forEach(function (x) { if (p.e[x]) e[x] = p.e[x]; });
-    delete e.ts; delete e.tsat; delete e.tspart;
+    delete e.ts; delete e.tsat; delete e.tspart; delete e.tsfrom;
     if (on) {
-      delete e.tsneb; delete e.tsnebn;     // one choice after the SCAN: the TS search, or an NEB retry
+      if (src !== "neb") { delete e.tsneb; delete e.tsnebn; }
       e.ts = true;
       if (whole(image, TSAT_MAX)) e.tsat = image;
-      if (whole(part, PART_MAX)) e.tspart = part;
+      if (src === "neb") e.tsfrom = "neb";
+      else if (whole(part, PART_MAX)) e.tspart = part;
     }
     e.t = later(p ? p.e.t : "");
     keep(m, k, e);
@@ -313,7 +319,7 @@
     if (p) FIELDS.forEach(function (x) { if (p.e[x]) e[x] = p.e[x]; });
     delete e.tsneb; delete e.tsnebn;
     if (on) {
-      delete e.ts; delete e.tsat; delete e.tspart;
+      if (e.tsfrom !== "neb") { delete e.ts; delete e.tsat; delete e.tspart; }   // a TS from the SCAN gives way; one from an NEB stays
       e.tsneb = true;
       if (img(n)) e.tsnebn = n;
     }
@@ -330,7 +336,7 @@
       if (!p || !(p.e.ts || p.e.tsneb)) return;
       var e = {};
       FIELDS.forEach(function (x) { if (p.e[x]) e[x] = p.e[x]; });
-      delete e.ts; delete e.tsat; delete e.tspart; delete e.tsneb; delete e.tsnebn;
+      delete e.ts; delete e.tsat; delete e.tspart; delete e.tsfrom; delete e.tsneb; delete e.tsnebn;
       e.t = later(p.e.t);
       keep(m, k, e);
       n++;
@@ -494,7 +500,8 @@
   function describe(keys, batch, login) {      // the commit message
     var parts = keys.map(function (k) {
       var e = batch[k], q = k.split("|"), what = [e.neb ? "NEB" : "", e.scan ? "SCAN" : "", e.tsp ? "TS path" : ""].filter(Boolean).join(" + ");
-      var extra = (e.img ? " + " + e.img + " images" : "") + (e.ts ? " + TS from " + (e.tsat ? "image " + e.tsat + (e.tspart ? " of part " + e.tspart : "") : "the maximum") : "") +
+      var extra = (e.img ? " + " + e.img + " images" : "") + (e.ts ? " + TS from " + (e.tsfrom === "neb" ? (e.tsat ? "NEB image " + e.tsat : "the climbing image") :
+          e.tsat ? "image " + e.tsat + (e.tspart ? " of part " + e.tspart : "") : "the maximum") : "") +
         (e.tsneb ? " + NEB from the SCAN (" + (e.tsnebn || 50) + " images)" : "") +
         (e.note ? " + note" : "");
       return q[0] + " " + q[1] + " " + (what ? what + extra : extra ? extra.slice(3) : "cleared");

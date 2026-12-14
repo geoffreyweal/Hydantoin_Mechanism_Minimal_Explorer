@@ -225,6 +225,128 @@
     s.push("</svg>");
     return s.join("");
   }
+  /* an NEB that ran on the cluster: the energy of each image (from the left end) against the distance along the path,
+     ORCA's interpolation between the images, the climbing (or highest) image marked, sudden moves of atoms dashed */
+  function nebChart(D) {
+    var W = 680, H = 250, L = 64, R = 18, T = 16, B = 46, xs = D.s, ys = D.e, n = xs.length;
+    var curve = D.interp && D.interp.length > 2 ? D.interp : xs.map(function (x, k) { return [x, ys[k]]; });
+    var all = ys.concat(curve.map(function (q) { return q[1]; }));
+    var x0 = Math.min(0, xs[0]), x1 = Math.max(xs[n - 1], curve[curve.length - 1][0]);
+    var y0 = Math.min(0, Math.min.apply(null, all)), y1 = Math.max(0, Math.max.apply(null, all));
+    var px = (x1 - x0) * 0.03 || 0.1, py = (y1 - y0) * 0.08 || 1;
+    x0 -= px; x1 += px; y0 -= py; y1 += 2.2 * py;          // room above the highest point for its label
+    var X = function (v) { return L + (v - x0) / (x1 - x0) * (W - L - R); }, Y = function (v) { return H - B - (v - y0) / (y1 - y0) * (H - T - B); };
+    var f1 = function (v) { return v.toFixed(1); }, kj = function (v) { return (v >= 0 ? "+" : "") + v.toFixed(1); }, s = [];
+    var mk = typeof D.ci === "number" ? D.ci : D.hei, what = typeof D.ci === "number" ? "climbing image" : "highest image";
+    var nc = typeof D.ci === "number" && D.state !== "converged" ? " (not converged)" : "";
+    s.push("<svg viewBox='0 0 " + W + " " + H + "' role='img' aria-label='NEB energy profile'>");
+    var xt = niceTicks(x0, x1, 6), yt = niceTicks(y0, y1, 5), xd = xt.step < 0.1 ? 2 : xt.step < 1 ? 1 : 0, yd = yt.step < 1 ? 1 : 0;
+    yt.ticks.forEach(function (t) {
+      s.push("<line class='sgrid' x1='" + L + "' x2='" + (W - R) + "' y1='" + f1(Y(t)) + "' y2='" + f1(Y(t)) + "'/><text class='sax' x='" + (L - 6) + "' y='" + f1(Y(t) + 4) + "' text-anchor='end'>" + t.toFixed(yd) + "</text>");
+    });
+    xt.ticks.forEach(function (t) {
+      s.push("<line class='sgrid' y1='" + T + "' y2='" + (H - B) + "' x1='" + f1(X(t)) + "' x2='" + f1(X(t)) + "'/><text class='sax' y='" + (H - B + 16) + "' x='" + f1(X(t)) + "' text-anchor='middle'>" + t.toFixed(xd) + "</text>");
+    });
+    s.push("<line class='szero' x1='" + L + "' x2='" + (W - R) + "' y1='" + f1(Y(0)) + "' y2='" + f1(Y(0)) + "'/>");
+    s.push("<rect class='sframe' x='" + L + "' y='" + T + "' width='" + (W - L - R) + "' height='" + (H - T - B) + "'/>");
+    (D.moves || []).forEach(function (mv) {          // atoms moving more than 1 A between images k and k + 1
+      var xm = (X(xs[mv[0]]) + X(xs[mv[0] + 1])) / 2;
+      s.push("<line class='sjump' x1='" + f1(xm) + "' x2='" + f1(xm) + "' y1='" + T + "' y2='" + (H - B) + "'><title>atoms moving more than 1 Å between images " +
+        mv[0] + " and " + (mv[0] + 1) + ": " + mv[1].map(function (a) { return a[0] + " " + a[1].toFixed(2) + " Å"; }).join(", ") + "</title></line>");
+    });
+    s.push("<polyline class='sline' points='" + curve.map(function (q) { return f1(X(q[0])) + "," + f1(Y(q[1])); }).join(" ") + "'/>");
+    for (var k = 0; k < n; k++) {
+      var top = k === mk, peak = !top && (D.peaks || []).indexOf(k) >= 0;
+      s.push("<circle class='spt" + (top ? " smax" : "") + (peak ? " speak" : "") + (k === 0 || k === n - 1 ? " send" : "") + "' data-k='" + k + "' cx='" + f1(X(xs[k])) + "' cy='" + f1(Y(ys[k])) +
+        "' r='" + (top ? 6 : 4) + "'><title>image " + k + (k === 0 ? " (left end)" : k === n - 1 ? " (right end)" : "") + ": " + xs[k].toFixed(2) + " Å along the path, ΔE = " + kj(ys[k]) +
+        " kJ/mol" + (top ? " (" + what + nc + ")" : peak ? " (another maximum)" : "") + "</title></circle>");
+    }
+    if (typeof mk === "number" && n > 2) {
+      var mx = X(xs[mk]), my = Y(ys[mk]), right = mx < W * 0.62;
+      s.push("<text class='smaxl' x='" + f1(mx + (right ? 9 : -9)) + "' y='" + f1(Math.max(T + 12, my - 9)) + "' text-anchor='" + (right ? "start" : "end") + "'>" + what + " " + mk + nc + ": " +
+        kj(ys[mk]) + " kJ/mol</text>");
+    }
+    s.push("<circle class='scur' cx='-99' cy='-99' r='8.5'/>");
+    s.push("<text class='slab' x='" + ((L + W - R) / 2) + "' y='" + (H - 8) + "' text-anchor='middle'>distance along the path / Å</text>");
+    s.push("<text class='slab' transform='translate(16 " + ((T + H - B) / 2) + ") rotate(-90)' text-anchor='middle'>ΔE / kJ mol⁻¹ (from the left end)</text>");
+    s.push("</svg>");
+    return s.join("");
+  }
+  /* how an NEB got where it is (ORCA's iteration table): two charts on their own axes (never one with two scales): the
+     energy of the highest / climbing image, and the largest forces on a log scale against ORCA's thresholds */
+  function convCharts(D) {
+    var rows = D.iters || [], thr = D.thr || {};
+    if (rows.length < 2) return "";
+    var W = 340, H = 200, L = 58, R = 64, T = 14, B = 40, f1 = function (v) { return v.toFixed(1); };
+    var its = rows.map(function (r) { return r[0]; }), i0 = its[0], i1 = its[its.length - 1];
+    var X = function (v) { return L + (v - i0) / ((i1 - i0) || 1) * (W - L - R); };
+    var ciRow = null;
+    rows.forEach(function (r) { if (ciRow === null && r[7]) ciRow = r[0]; });
+    var xt = niceTicks(i0, i1, 4);
+    var frame = function (Y, yt, fmt, yl) {
+      var s = [];
+      yt.forEach(function (t) {
+        s.push("<line class='sgrid' x1='" + L + "' x2='" + (W - R) + "' y1='" + f1(Y(t)) + "' y2='" + f1(Y(t)) + "'/><text class='sax' x='" + (L - 6) + "' y='" + f1(Y(t) + 4) + "' text-anchor='end'>" + fmt(t) + "</text>");
+      });
+      xt.ticks.forEach(function (t) {
+        if (t < i0 || t > i1) return;
+        s.push("<text class='sax' y='" + (H - B + 15) + "' x='" + f1(X(t)) + "' text-anchor='middle'>" + t + "</text>");
+      });
+      s.push("<rect class='sframe' x='" + L + "' y='" + T + "' width='" + (W - L - R) + "' height='" + (H - T - B) + "'/>");
+      s.push("<text class='slab' x='" + ((L + W - R) / 2) + "' y='" + (H - 6) + "' text-anchor='middle'>iteration</text>");
+      s.push("<text class='slab' transform='translate(14 " + ((T + H - B) / 2) + ") rotate(-90)' text-anchor='middle'>" + yl + "</text>");
+      if (ciRow !== null) s.push("<line class='sci' x1='" + f1(X(ciRow)) + "' x2='" + f1(X(ciRow)) + "' y1='" + T + "' y2='" + (H - B) + "'><title>the climbing image switched on at iteration " + ciRow + "</title></line>");
+      return s;
+    };
+    var hover = function (Y0) {                 // a hit area per iteration: its numbers as a tooltip
+      var w = (W - L - R) / Math.max(1, rows.length - 1);
+      return rows.map(function (r) {
+        return "<rect class='shit' x='" + f1(X(r[0]) - w / 2) + "' y='" + T + "' width='" + f1(w) + "' height='" + (H - T - B) + "'><title>iteration " + r[0] + ": " +
+          (r[7] ? "climbing image " : "highest image ") + r[1] + ", ΔE = " + (r[2] >= 0 ? "+" : "") + r[2].toFixed(1) + " kJ/mol; max|Fp| = " + r[3].toFixed(4) +
+          ", RMS(Fp) = " + r[4].toFixed(4) + (r[5] !== null ? "; max|F(CI)| = " + r[5].toFixed(5) + ", RMS(F(CI)) = " + r[6].toFixed(5) : "") + " Eh/Bohr</title></rect>";
+      }).join("");
+    };
+    // the energy of the highest (climbing) image
+    var es = rows.map(function (r) { return r[2]; }), e0 = Math.min.apply(null, es), e1 = Math.max.apply(null, es), pe = (e1 - e0) * 0.08 || 1;
+    var YE = function (v) { return H - B - (v - (e0 - pe)) / ((e1 + pe) - (e0 - pe)) * (H - T - B); };
+    var a = ["<svg viewBox='0 0 " + W + " " + H + "' role='img' aria-label='Energy of the highest image at each iteration'>"]
+      .concat(frame(YE, niceTicks(e0 - pe, e1 + pe, 4).ticks, function (t) { return String(Math.round(t)); }, "ΔE(highest) / kJ mol⁻¹"));
+    a.push("<polyline class='sline' points='" + rows.map(function (r) { return f1(X(r[0])) + "," + f1(YE(r[2])); }).join(" ") + "'/>");
+    a.push("<text class='sdl' x='" + f1(X(i1) + 4) + "' y='" + f1(YE(es[es.length - 1]) + 4) + "'>" + (es[es.length - 1] >= 0 ? "+" : "") + es[es.length - 1].toFixed(0) + "</text>");
+    a.push(hover() + "</svg>");
+    // the forces, log scale, with ORCA's thresholds
+    var lg = function (v) { return Math.log(v) / Math.LN10; };
+    var vals = [];
+    rows.forEach(function (r) { vals.push(r[3]); if (r[5] !== null) vals.push(r[5]); });
+    ["fp", "fci", "switch"].forEach(function (k) { if (thr[k]) vals.push(thr[k]); });
+    vals = vals.filter(function (v) { return v > 0; });
+    var l0 = Math.floor(lg(Math.min.apply(null, vals)) - 0.05), l1 = Math.ceil(lg(Math.max.apply(null, vals)) + 0.05);
+    if (l1 - l0 < 1) l1 = l0 + 1;
+    var YF = function (v) { return H - B - (lg(v) - l0) / (l1 - l0) * (H - T - B); };
+    var dec = [];
+    for (var d = l0; d <= l1; d++) dec.push(Math.pow(10, d));
+    var b = ["<svg viewBox='0 0 " + W + " " + H + "' role='img' aria-label='Largest forces at each iteration, against the thresholds'>"]
+      .concat(frame(YF, dec, function (t) { return String(Number(t.toPrecision(1))); }, "force / Eh Bohr⁻¹ (log)"));
+    [["fp", "converged below (max|Fp|)"], ["fci", "converged below (max|F(CI)|)"], ["switch", "climbing image on below"]].forEach(function (h) {
+      if (!thr[h[0]]) return;
+      b.push("<line class='sthr' x1='" + L + "' x2='" + (W - R) + "' y1='" + f1(YF(thr[h[0]])) + "' y2='" + f1(YF(thr[h[0]])) + "'><title>" + h[1] + " " + thr[h[0]] + " Eh/Bohr</title></line>");
+    });
+    b.push("<polyline class='sline' points='" + rows.map(function (r) { return f1(X(r[0])) + "," + f1(YF(r[3])); }).join(" ") + "'/>");
+    var ci = rows.filter(function (r) { return r[5] !== null && r[5] > 0; });
+    if (ci.length > 1) b.push("<polyline class='sline2' points='" + ci.map(function (r) { return f1(X(r[0])) + "," + f1(YF(r[5])); }).join(" ") + "'/>");
+    var lastFp = rows[rows.length - 1][3], lastCi = ci.length ? ci[ci.length - 1][5] : null;
+    var yA = YF(lastFp), yB = lastCi !== null ? YF(lastCi) : null;
+    if (yB !== null && Math.abs(yA - yB) < 12) { if (yA < yB) { yA -= 6; yB += 6; } else { yA += 6; yB -= 6; } }
+    b.push("<text class='sdl' x='" + f1(X(i1) + 4) + "' y='" + f1(yA + 4) + "'>max|Fp|</text>");
+    if (yB !== null) b.push("<text class='sdl' x='" + f1(X(i1) + 4) + "' y='" + f1(yB + 4) + "'>max|F(CI)|</text>");
+    b.push(hover() + "</svg>");
+    return "<div class='convpair'><div>" + a.join("") + "</div><div>" + b.join("") + "</div></div>" +
+      "<div class='note convnote'>Left: the energy of the highest image at each iteration (the climbing image once it is on" +
+      (ciRow !== null ? ", from iteration " + ciRow + ", the dotted line" : "") + "). Right: the largest force perpendicular to the path (max|Fp|, solid)" +
+      (ci.length > 1 ? " and on the climbing image (max|F(CI)|, dashed)" : "") + ", log scale; the grey lines are ORCA's thresholds: the climbing image switches on below " +
+      (thr["switch"] || 0.02) + ", and the NEB has converged when max|Fp| < " + (thr.fp || 0.005) + " and max|F(CI)| < " + (thr.fci || 0.0005) + " Eh/Bohr (with their RMS values). " +
+      "Hover for each iteration's numbers.</div>";
+  }
   function styleAll(v, mode) {
     if (mode === "line") v.setStyle({}, { line: { colorscheme: "Jmol" } });
     else if (mode === "spacefill") v.setStyle({}, { sphere: { colorscheme: "Jmol" } });
@@ -283,6 +405,7 @@
     body.innerHTML = "<div class='tabs'><button data-p='d' class='on'>Diagram</button><button data-p='p'>3D: TS guess and path</button>" +
       "<button data-p='n'>3D: NEB start</button><button data-p='s'>3D: SCAN</button>" +
       (st.scanres ? "<button data-p='r'>SCAN result</button>" : "") +
+      (st.nebres ? "<button data-p='e'>NEB result</button>" : "") +
       (st.dft.length ? "<button data-p='q'>3D: DFT</button>" : "") + "<button data-p='i'>Details</button></div>" +
       "<div class='pane on' data-p='d'><div class='seg evswitch' role='group' aria-label='Step or energy diagram' hidden><button data-ev='0'>Step</button>" +
       "<button data-ev='1'>Energy</button></div> <div class='seg tsswitch' role='group' aria-label='TS picture' hidden><button data-ts='2d'>2D</button>" +
@@ -300,6 +423,11 @@
       (st.scanres ? "<div class='pane' data-p='r'><div class='scanchart'></div><div class='v3d'></div><div class='tools'><button data-a='play'>&#9654; Play</button>" +
         "<input type='range' min='0' max='1' value='0' aria-label='SCAN point'><span class='fr'></span><button data-a='ts'>Maximum</button>" +
         "<button data-a='labels'>Key atoms</button><a download>SCAN points .xyz (ase gui)</a></div><div class='info note scanresinfo'></div></div>" : "") +
+      (st.nebres ? "<div class='pane' data-p='e'><div class='nebstate'></div><div class='seg nebview' role='group' aria-label='What the 3D view shows'></div>" +
+        "<div class='scanchart nebchart'></div><div class='v3d'></div><div class='tools'><button data-a='play'>&#9654; Play</button>" +
+        "<input type='range' min='0' max='1' value='0' aria-label='NEB image'><span class='fr'></span><button data-a='ts'>Highest image</button>" +
+        "<button data-a='labels'>Key atoms</button><a download>NEB path .xyz (ase gui)</a></div><div class='scanchart nebconv'></div>" +
+        "<div class='info note nebresinfo'></div></div>" : "") +
       (st.dft.length ? "<div class='pane' data-p='q'><div class='v3d'></div><div class='tools'><input type='range' min='0' value='0'><span class='fr'></span></div></div>" : "") +
       "<div class='pane' data-p='i'><div class='info'></div></div>";
     var tabs = $(".tabs", body);
@@ -308,6 +436,7 @@
       $$(".tabs button", body).forEach(function (b) { b.classList.toggle("on", b.dataset.p === p); });
       $$(".pane", body).forEach(function (b) { b.classList.toggle("on", b.dataset.p === p); });
       if (p === "p") showPath(); if (p === "n") showNEB(); if (p === "s") showSCAN(); if (p === "q") showDFT(); if (p === "r") showScanRes();
+      if (p === "e") showNebRes();
     });
     // the TS above the arrow: the 2D sketch (.ts2d) or the 3D TS guess (.ts3d), when the drawing has both
     var dBox = $(".pane[data-p=d] .svgbox", body), sw = $(".pane[data-p=d] .tsswitch", body);
@@ -345,6 +474,9 @@
       "<p><b>SCAN in mechflow:</b> atoms " + st.scan.atoms.join(", ") + " (from <a data-mol='" + esc(st.start) + "'>" + esc(st.start) + "</a>), " +
       (st.scan.mode === "stretch" ? "stretched" : "brought together") + " from " + st.scan.d0 + " to " + st.scan.to + " &Aring;.</p><p><b>Used by:</b> " +
       (mechs.length ? mechs.map(function (m) { return "<a data-m='" + esc(m) + "'>" + esc(m) + "</a>"; }).join(", ") : "no mechanism") + "</p>" +
+      "<p><b>Step 2 in the project:</b> " + (st.step2 === "scan" ? "a SCAN (<code>step2: scan</code>)" : "an NEB-CI") + ".</p>" +
+      (st.cl ? "<p class='clline'><b>On the cluster</b> (mechflow status, " + esc((META.ch[ch].cluster || {}).when || "") + "): " + esc(st.cl[0]) + " &ndash; " +
+        esc(st.cl[1]) + "</p>" : "") +
       "<p class='note'>DFT results appear here after the calculations, once the website is rebuilt.</p>";
     $(".pane[data-p=i] .info", body).addEventListener("click", function (e) {
       if (e.target.dataset.m) { setTab("mech"); showMech(e.target.dataset.m); }
@@ -738,20 +870,38 @@
         var ptText = function (j) {
           return "point " + j + " (image " + D.image[j] + (D.parts > 1 ? " of part " + D.part[j] : "") + ", d = " + D.d[j].toFixed(3) + " Å, ΔE = " + kj(D.e[j]) + " kJ/mol)";
         };
+        var scanTs = function (r) { return !!(r.ts && r.tsfrom !== "neb"); };   // a TS tick from this SCAN (not from an NEB)
         var storedPt = function (r) {            // the point of a tick: its image (and part), else the maximum
-          if (!r.ts) return null;
+          if (!scanTs(r)) return null;
           if (!r.tsat) return mx;
           for (var j = n - 1; j >= 0; j--) if (D.image[j] === r.tsat && (D.part[j] || 1) === (r.tspart || 1)) return j;
           return -1;
         };
+        var otsPt = (function () {               // the point its OptTS on the cluster starts from (st.ots), else -1
+          var o = st.ots;
+          if (!o || o.src !== "scan") return -1;
+          for (var j = n - 1; j >= 0; j--) if (D.image[j] === o.image && (D.part[j] || 1) === o.part) return j;
+          return -1;
+        })();
+        var otsLine = function (r, sp) {
+          var o = st.ots;
+          if (!o) return "";
+          var at = o.src === "scan" ? (otsPt >= 0 ? ptText(otsPt) : "image " + o.image + " of part " + o.part + " (not among these points)") :
+            o.src === "neb" ? "its NEB (" + (o.ci ? "the climbing image" : "image " + o.image) + ")" : "a structure that is none of these points";
+          var off = scanTs(r) && sp !== null && sp >= 0 && o.src === "scan" && sp !== otsPt;
+          return "<div class='rvone otsline'>On the cluster (" + esc((META.ch[ch].cluster || {}).when || "") + ") its OptTS starts from " + at + "." +
+            (off ? " <span class='scanbad'>That is not the point ticked: the Steps tab's TS lines replace it.</span>" : "") +
+            (otsPt >= 0 && otsPt !== curPt ? " <button data-a='otsgo'>Show it</button>" : "") + "</div>";
+        };
         var tsSync = function () {
-          var r = rv(ch, sid), sp = storedPt(r);
-          tsbar.innerHTML = "<label><input type='checkbox' data-ts='1'" + (r.ts ? " checked" : "") + "> Start the TS search (OptTS) from " +
-            (r.ts ? (sp === -1 ? "image " + r.tsat + (r.tspart ? " of part " + r.tspart : "") + " (not in this SCAN result)" :
+          var r = rv(ch, sid), sp = storedPt(r), mineS = scanTs(r);
+          tsbar.innerHTML = "<label><input type='checkbox' data-ts='1'" + (mineS ? " checked" : "") + "> Start the TS search (OptTS) from " +
+            (mineS ? (sp === -1 ? "image " + r.tsat + (r.tspart ? " of part " + r.tspart : "") + " (not in this SCAN result)" :
               sp === null ? "the maximum (none in this SCAN result)" : (!r.tsat ? "the maximum, " : "") + ptText(sp)) :
               (curPt === mx ? "the maximum, " : "this point, ") + ptText(curPt)) + "</label>" +
-            (r.ts && sp !== curPt ? " <button data-a='tsuse'>Use point " + curPt + " instead</button>" : "") +
-            (r.ts && sp !== null && sp >= 0 && sp !== curPt ? "<button data-a='tsgo'>Show the ticked point</button>" : "") +
+            (mineS && sp !== curPt ? " <button data-a='tsuse'>Use point " + curPt + " instead</button>" : "") +
+            (mineS && sp !== null && sp >= 0 && sp !== curPt ? "<button data-a='tsgo'>Show the ticked point</button>" : "") +
+            (r.ts && !mineS ? "<div class='rvone'>Ticked now: the TS search from " + esc(tsWhere(r)) + " (its <i>NEB result</i> tab); a tick here moves it to this SCAN.</div>" : "") +
             "<div class='tsnebrow'><label><input type='checkbox' data-tsneb='1'" + (r.tsneb ? " checked" : "") + (nebok === true ? "" : " disabled") +
             "> Or retry with an NEB starting from this SCAN's points:</label> <select data-tsnebn aria-label='images of the NEB from the SCAN'" +
             (nebok === true ? "" : " disabled") + ">" + [11, 15, 23, 31, 47, 50, 63, 100].map(function (k) {
@@ -759,6 +909,7 @@
             }).join("") + "</select> images between its first and last point, spaced evenly along the SCAN" +
             (nebok === true ? (st.nebscan ? " <span class='rvone'>(built: " + st.nebscan + " images; <i>3D: NEB start</i> shows it)</span>" : "") :
               " <span class='scanbad'>Not possible: " + esc(String(nebok || "")) + ".</span>") + "</div>" +
+            otsLine(r, sp) +
             "<div class='rvone'>One choice after the SCAN: the TS search from a point, or the NEB retry." +
             (S.tickmode !== "ts" ? " The Steps table and the network show these ticks when <i>Ticks</i> (top) is set to the TS search." : "") + "</div>" +
             "<span class='rvwho'>" + esc(rvWho(r)) + "</span>";
@@ -782,6 +933,7 @@
           var a = e.target.dataset.a;
           if (a === "tsuse") tsSet(true, curPt);
           else if (a === "tsgo") { var sp = storedPt(rv(ch, sid)); if (sp !== null && sp >= 0) pane.ppGo(sp); }
+          else if (a === "otsgo" && otsPt >= 0) pane.ppGo(otsPt);
         });
         pane.addEventListener("ppframe", function (e) { curPt = e.detail; tsSync(); });
         tsSync();
@@ -815,6 +967,225 @@
             (rm < 0.05 ? ", the same structure." : rm < 0.3 ? ", nearly the same." : ": a different structure (the SCAN start has changed since this SCAN ran).") + "</p>" : "") +
           "<p>Click a point on the curve to see that structure; <i>Maximum</i> goes to the maximum. <code>ase gui " + esc(sid) + "_scan_points.xyz</code> opens every point.</p>";
       }).catch(function () { pane.innerHTML = "<div class='info'>No SCAN result for this step.</div>"; });
+    }
+    /* the NEB that ran (or runs) on the cluster, and its two ends (import_nebs.py; Geoff, 2026-12-14: "update the github
+       page based on the data in mahuika"): the path as it was copied, the energy along it, how it converged; each end
+       before and after its optimisation; the TS tick (Ticks: the TS search) from the climbing image or another image */
+    var er_ = false;
+    function showNebRes() {
+      if (er_) return;
+      er_ = true;
+      var pane = $(".pane[data-p=e]", body);
+      load("nebres", ch, sid).then(function (D) {
+        var kj = function (x) { return typeof x !== "number" ? "?" : (x >= 0 ? "+" : "") + x.toFixed(1); };
+        var hasPath = Array.isArray(D.e) && D.e.length > 2, n = hasPath ? D.e.length : 0, last = n - 1;
+        var mk = typeof D.ci === "number" ? D.ci : hasPath ? D.hei : null, conv = D.state === "converged";
+        var ends = D.ends || {}, rows = D.iters || [], thr = D.thr || {}, lastRow = rows.length ? rows[rows.length - 1] : null;
+        var seg = $(".nebview", pane), box = $(".nebchart", pane), dl = $("a[download]", pane), tsBtn = $("button[data-a=ts]", pane);
+        var view = null, urls = {};
+        /* frames from coordinates in mA, each frame the change from the one before (as the nebn files) */
+        var decode = function (atoms, q) {
+          var na = atoms.length, nf = Math.floor(q.length / (3 * na)), cur = [], out = [];
+          for (var f = 0; f < nf; f++) {
+            var fr = [];
+            for (var i = 0; i < 3 * na; i++) { cur[i] = (f ? cur[i] : 0) + q[3 * na * f + i]; fr.push(cur[i] / 1000); }
+            out.push(fr);
+          }
+          return out;
+        };
+        var toXYZ = function (atoms, frs, comment) {
+          return frs.map(function (fr, f) {
+            return [String(atoms.length), comment(f)].concat(atoms.map(function (a, i) {
+              return a + " " + fr[3 * i].toFixed(3) + " " + fr[3 * i + 1].toFixed(3) + " " + fr[3 * i + 2].toFixed(3);
+            })).join("\n");
+          }).join("\n") + "\n";
+        };
+        var xyzs = {};
+        if (hasPath) xyzs.path = toXYZ(D.atoms, decode(D.atoms, D.q), function (f) {
+          return sid + " NEB image " + f + "/" + last + ": dE = " + D.e[f].toFixed(2) + " kJ/mol from the left end, " + D.s[f].toFixed(3) +
+            " A along the path (ORCA's path as copied from the cluster " + (D.copied || "") + ")";
+        });
+        ["left", "right"].forEach(function (sd) {
+          var e = ends[sd]; if (!e) return;
+          xyzs[sd] = toXYZ(e.atoms, decode(e.atoms, e.q), function (f) {
+            return sid + " " + sd + " end " + (f ? "after its optimisation (DFT)" : "as its optimisation started (the NEB end file)");
+          });
+        });
+        Object.keys(xyzs).forEach(function (k) { urls[k] = URL.createObjectURL(new Blob([xyzs[k]], { type: "chemical/x-xyz" })); });
+        var views = [];
+        if (hasPath) views.push(["path", "The path (" + n + " images)"]);
+        ["left", "right"].forEach(function (sd) {
+          if (ends[sd]) views.push([sd, (sd === "left" ? "Left" : "Right") + " end" + (ends[sd].optimised ? ": before → after its optimisation" : " (not optimised yet)")]);
+        });
+        seg.innerHTML = views.map(function (v) { return "<button data-v='" + v[0] + "' aria-pressed='false'>" + esc(v[1]) + "</button>"; }).join("");
+        seg.hidden = views.length < 2;
+        if (!views.length) { pane.innerHTML = "<div class='info'>Nothing of this step's NEB has come back from the cluster yet.</div>"; return; }
+        if (hasPath) box.innerHTML = nebChart(D);
+        $(".nebconv", pane).innerHTML = convCharts(D);
+        var cur = $(".scur", box);
+        tsBtn.textContent = typeof D.ci === "number" ? "Climbing image" : "Highest image";
+        var curImg = mk !== null ? mk : 0, tsbar = null;     // the image shown in the path view (kept while an end is shown)
+        function setView(v) {
+          if (v === view) return;
+          view = v;
+          $$("button", seg).forEach(function (b) { var on = b.dataset.v === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+          box.hidden = v !== "path";
+          tsBtn.hidden = v !== "path" || mk === null;
+          pane.dataset.view = v;
+          if (v === "path") {
+            var want = curImg;                                  // playPath first shows where the last view was
+            dl.textContent = "NEB path .xyz (ase gui)";
+            playPath(pane, { xyz: xyzs.path, changed: D.changed || [] }, mk, urls.path, {
+              noRev: true, file: sid + "_neb_path.xyz",
+              label: function (j) {
+                return "image " + j + "/" + last + "  " + D.s[j].toFixed(2) + " Å along the path  ΔE = " + kj(D.e[j]) + " kJ/mol" +
+                  (j === 0 ? "  (left end)" : j === last ? "  (right end)" : j === D.ci ? "  (climbing image)" : j === D.hei ? "  (highest image)" : "");
+              },
+              onFrame: function (j) {
+                var c = $(".spt[data-k='" + j + "']", box);
+                if (c && cur) { cur.setAttribute("cx", c.getAttribute("cx")); cur.setAttribute("cy", c.getAttribute("cy")); }
+                pane.dataset.image = j;
+                pane.dispatchEvent(new CustomEvent("ppframe", { detail: j }));
+              }
+            });
+            pane.ppGo(want);
+          } else {
+            var e = ends[v];
+            dl.textContent = v + " end, before and after .xyz";
+            playPath(pane, { xyz: xyzs[v], changed: (e.held || []).map(function (h) { return [h[0], h[1]]; }) }, null, urls[v], {
+              noRev: true, file: sid + "_" + v + "_end_before_after.xyz",
+              label: function (j) { return "the " + v + " end " + (j ? "after its optimisation (DFT)" : "as its optimisation started") + (e.held && e.held.length ? "  (held distances dashed)" : ""); }
+            });
+            pane.ppGo(e.optimised ? 1 : 0);
+          }
+        }
+        seg.addEventListener("click", function (e) { var b = e.target.closest("button[data-v]"); if (b) setView(b.dataset.v); });
+        box.addEventListener("click", function (e) { var c = e.target.closest(".spt"); if (c) pane.ppGo(+c.dataset.k); });
+        /* the TS tick from this NEB (Ticks: the TS search; review fields ts, tsat = the image, tsfrom = "neb"): the climbing
+           image of a converged NEB (no tsat: 'mechflow approve <step> --guess'), else the image shown ('mechflow next <step>
+           --image k'); a step whose Step 2 is now a SCAN cannot take one */
+        if (hasPath) {
+          tsbar = document.createElement("div");
+          tsbar.className = "review tsreview nebts"; tsbar.dataset.ch = ch; tsbar.dataset.sid = sid;
+          pane.insertBefore(tsbar, box);
+          var imgText = function (j) {
+            return "image " + j + " (ΔE = " + kj(D.e[j]) + " kJ/mol" + (j === D.ci ? ", the climbing image" : j === D.hei ? ", the highest image" : "") + ")";
+          };
+          var mine = function (r) { return !!(r.ts && r.tsfrom === "neb"); };
+          var storedImg = function (r) {
+            if (!mine(r)) return null;
+            if (!r.tsat) return conv ? D.ci : -1;
+            return r.tsat > 0 && r.tsat < last ? r.tsat : -1;
+          };
+          var tsSync = function () {
+            var r = rv(ch, sid), sp = storedImg(r), endImg = curImg === 0 || curImg === last;
+            if (D.abandoned) {
+              tsbar.innerHTML = "<span class='rvone'>No TS tick here: " + esc(D.abandoned) + ".</span>";
+              return;
+            }
+            tsbar.innerHTML = "<label><input type='checkbox' data-tsn='1'" + (mine(r) ? " checked" : "") + (endImg && !mine(r) ? " disabled" : "") +
+              "> Start the TS search (OptTS) from " + (mine(r) ? (sp === -1 ? (r.tsat ? "image " + r.tsat + " (not in this path)" : "the climbing image (none yet: not converged)") :
+                (!r.tsat ? "the climbing image, " : "") + imgText(sp)) : (conv && curImg === D.ci ? "the climbing image, " : "this image, ") + imgText(curImg)) + "</label>" +
+              (mine(r) && sp !== curImg && !endImg ? " <button data-a='tsuse'>Use image " + curImg + " instead</button>" : "") +
+              (mine(r) && sp !== null && sp >= 0 && sp !== curImg ? "<button data-a='tsgo'>Show the ticked image</button>" : "") +
+              (r.ts && !mine(r) ? "<div class='rvone'>Ticked now: the TS search from its SCAN result (" + esc(tsWhere(r)) + "); a tick here moves it to this NEB.</div>" : "") +
+              (endImg ? "<div class='rvone'>An end of the path cannot be the TS guess: show an image between them.</div>" : "") +
+              (!conv ? "<div class='rvone'>Not converged" + (typeof D.ci === "number" ? " (the climbing image, image " + D.ci + ", is on)" : "") +
+                ": a tick takes the image shown" + (D.state === "running" ? ", and <code>mechflow next " + esc(sid) + " --image k</code> takes image k of the path as it is " +
+                "when you run it (the NEB has moved on since this copy)" : "") + ".</div>" : "") +
+              (st.ots ? "<div class='rvone otsline'>On the cluster (" + esc((META.ch[ch].cluster || {}).when || "") + ") its OptTS starts from " +
+                (st.ots.src === "neb" ? (st.ots.ci ? "the climbing image" + (otsImg >= 0 ? ", image " + otsImg : "") : otsImg >= 0 ? "image " + otsImg : "an image of an older path") :
+                  st.ots.src === "scan" ? "a SCAN point (image " + st.ots.image + " of part " + st.ots.part + ")" : "a structure that is none of these images") + "." +
+                (mine(r) && sp !== null && sp >= 0 && otsImg >= 0 && sp !== otsImg ? " <span class='scanbad'>That is not the image ticked: the Steps tab's TS lines replace it.</span>" : "") +
+                (otsImg >= 0 && otsImg !== curImg ? " <button data-a='otsgo'>Show it</button>" : "") + "</div>" : "") +
+              (S.tickmode !== "ts" ? "<div class='rvone'>The Steps table and the network show these ticks when <i>Ticks</i> (top) is set to the TS search.</div>" : "") +
+              "<span class='rvwho'>" + esc(rvWho(r)) + "</span>";
+          };
+          var tsSet = function (on, j) { Rv.setTS(ch, sid, on, conv && j === D.ci ? 0 : j, 0, "neb"); };
+          var otsImg = st.ots && st.ots.src === "neb" ? (st.ots.ci && typeof D.ci === "number" ? D.ci : typeof st.ots.image === "number" ? st.ots.image : -1) : -1;
+          tsbar.tsSync = tsSync;
+          tsbar.addEventListener("change", function (e) { if (e.target.dataset.tsn) tsSet(e.target.checked, curImg); });
+          tsbar.addEventListener("click", function (e) {
+            var a = e.target.dataset.a;
+            if (a === "tsuse") tsSet(true, curImg);
+            else if (a === "tsgo") { var sp = storedImg(rv(ch, sid)); if (sp !== null && sp >= 0) { setView("path"); pane.ppGo(sp); } }
+            else if (a === "otsgo" && otsImg >= 0) { setView("path"); pane.ppGo(otsImg); }
+          });
+          pane.addEventListener("ppframe", function (e) { if (view === "path") { curImg = e.detail; tsSync(); } });
+        }
+        // ---- what happened
+        var iters = lastRow ? lastRow[0] : 0, ciOn = null;
+        rows.forEach(function (r) { if (ciOn === null && r[7]) ciOn = r[0]; });
+        var st_ = D.status || {}, how = D.from_path ? "from its starting path (the SCAN's points)" : D.through_ts ? "through the TS guess" : "between its two ends";
+        var stateFn = {
+          converged: function () { return "<b>Converged</b> (NEB-CI, " + iters + " iterations; " + (D.nimages || n - 2) + " images " + how + "): the climbing image is image " + D.ci + ", " +
+            (hasPath ? kj(D.e[D.ci]) : "?") + " kJ/mol above the left end" + (hasPath ? "; the right end is at " + kj(D.e[last]) + " kJ/mol" : "") + "."; },
+          running: function () { return "<b>Still running</b> on the cluster when this was copied: iteration " + iters + " (" + (D.nimages || n - 2) + " images " + how + "); " +
+            (ciOn !== null ? "the climbing image (image " + D.ci + ") has been on since iteration " + ciOn : "the climbing image is not on yet (it switches on once max|Fp| < " + (thr["switch"] || 0.02) + ")") +
+            (hasPath ? "; highest image now: " + D.hei + ", " + kj(D.e[D.hei]) + " kJ/mol" : "") + "."; },
+          queued: function () { return "<b>In the queue</b>: the NEB has been written and submitted" + (hasPath ? "" : ", and has no path yet") + "."; },
+          stopped: function () { return "<b>Stopped</b> after " + iters + " iterations, not converged (" + esc(D.slurm || (D.normal ? "ORCA ended" : "ORCA stopped")) + ")" +
+            (hasPath ? "; its last path is shown: highest image " + D.hei + ", " + kj(D.e[D.hei]) + " kJ/mol" : "") + "."; },
+          failed: function () { return "<b>Failed before its first iteration</b>" + ((D.errors || []).length ? ": " + esc(D.errors[D.errors.length - 1]) : "") + "."; },
+          ends: function () {
+            return "<b>No NEB yet</b>: " + ["left", "right"].filter(function (sd) { return ends[sd]; }).map(function (sd) {
+              var e = ends[sd], bad = (e.made || []).length || (e.broken || []).length;
+              return "the " + sd + " end " + (!e.optimised ? "is being optimised" : (e.cycles_out ? "<span class='scanbad'>ran out of optimisation cycles</span>" :
+                "has been optimised") + (bad ? ", <span class='scanbad'>and its bonds changed</span>" : ""));
+            }).join("; ") + ".";
+          }
+        };
+        var stateTxt = has(stateFn, D.state) ? stateFn[D.state]() : esc(D.state || "");
+        $(".nebstate", pane).innerHTML = "<p>" + (D.abandoned ? "<span class='scanbad'><b>Not used any more:</b> " + esc(D.abandoned) + ".</span> " : "") + stateTxt +
+          (st_.stage === "OptTS" ? " Its TS search (OptTS) " + (conv ? "from the climbing image " : "") + "is " + esc(st_.detail) + " (mechflow)." : "") + "</p>";
+        var ok = function (v, lim) { return v === null || v === undefined || !lim ? "" : v < lim ? " <span class='nebok'>✓</span>" : " <span class='scanbad'>✗</span>"; };
+        var convTxt = lastRow ? "<p><b>At iteration " + lastRow[0] + "</b> (ORCA's thresholds in brackets): max|Fp| = " + lastRow[3].toFixed(4) + " (" + (thr.fp || 0.005) + ")" + ok(lastRow[3], thr.fp || 0.005) +
+          ", RMS(Fp) = " + lastRow[4].toFixed(4) + " (" + (thr.rfp || 0.0025) + ")" + ok(lastRow[4], thr.rfp || 0.0025) +
+          (lastRow[5] !== null ? ", max|F(CI)| = " + lastRow[5].toFixed(5) + " (" + (thr.fci || 0.0005) + ")" + ok(lastRow[5], thr.fci || 0.0005) +
+            ", RMS(F(CI)) = " + lastRow[6].toFixed(5) + " (" + (thr.rfci || 0.00025) + ")" + ok(lastRow[6], thr.rfci || 0.00025) : "") + " Eh/Bohr.</p>" : "";
+        var segTxt = function (segs) { return segs.map(function (g) { return g[0] === g[1] ? "image " + g[0] : "images " + g[0] + "–" + g[1]; }).join(" and "); };
+        var bl = { own: [], odd: [], mid: [] };
+        (D.bonds || []).forEach(function (b) {
+          var nm = b[0].replace("-", "–"), g = b[2];
+          if (b[1] === "forms") bl.own.push(nm + " forms between images " + (g[0][0] - 1) + " and " + g[0][0]);
+          else if (b[1] === "breaks") bl.own.push(nm + " breaks between images " + g[0][1] + " and " + (g[0][1] + 1));
+          else if (b[1] === "transient") bl.mid.push(nm + " only at " + segTxt(g));
+          else if (b[1] === "gap") bl.odd.push(nm + " is gone at images " + (g[0][1] + 1) + "–" + (g[1][0] - 1) + " (it is in both ends)");
+          else bl.odd.push(nm + " changes more than once: there at " + segTxt(g));
+        });
+        var li = function (a, cls) { return a.map(function (x) { return "<li" + (cls ? " class='" + cls + "'" : "") + ">" + esc(x) + "</li>"; }).join(""); };
+        var endTxt = function (sd) {
+          var e = ends[sd]; if (!e) return "";
+          var t = "<li><b>" + (sd === "left" ? "Left" : "Right") + " end</b>: ";
+          if (!e.optimised) return t + "its optimisation has not finished.</li>";
+          t += (e.cycles_out ? "<span class='scanbad'>its optimisation ran out of cycles (not converged)</span>; " : "optimised, ") + "RMSD " + e.rmsd.toFixed(2) + " Å from where it started" + ((e.moved || []).length ? " (moved most: " + e.moved.map(function (m) { return m[0] + " " + m[1].toFixed(1) + " Å"; }).join(", ") + ")" : "");
+          t += (e.made || []).length || (e.broken || []).length ? "; <span class='scanbad'>its bonds changed: " + [(e.made || []).length ? "made " + e.made.join(", ") : "", (e.broken || []).length ? "broken " + e.broken.join(", ") : ""]
+            .filter(Boolean).join("; ") + "</span>" : "; it kept its bonds";
+          t += (e.held_now || []).length ? "; held while it was optimised: " + e.held_now.map(function (h) { return h[2] + " " + h[4].toFixed(2) + " → " + h[3].toFixed(2) + " Å"; }).join(", ") :
+            "; nothing held while it was optimised";
+          return t + ".</li>";
+        };
+        $(".nebresinfo", pane).innerHTML =
+          (hasPath ? "<p><b>The path</b> (ωB97X-D3BJ/def2-TZVP, CPCM chloroform; ORCA's <code>orca_MEP_trj.xyz</code> as copied" + (D.copied ? " " + esc(D.copied) : "") +
+            (D.source ? " from <code>" + esc(D.source) + "</code>" : "") + "): electronic energies relative to the left end, against the distance along the path; the line is ORCA's own " +
+            "interpolation between the images. Click a point to see that image.</p>" : "") +
+          ((D.peaks || []).length > 1 ? "<p><b>" + D.peaks.length + " maxima along the path</b> (images " + D.peaks.join(", ") + "): there may be an intermediate between them.</p>" : "") +
+          convTxt +
+          ((D.notes || []).length ? "<p><b>ORCA's notes:</b></p><ul>" + li(D.notes) + "</ul>" : "") +
+          ((D.errors || []).length ? "<p class='scanbad'><b>ORCA's errors:</b></p><ul>" + li(D.errors, "scanbad") + "</ul>" : "") +
+          (hasPath ? "<p><b>Bonds along the path</b> (mechflow's rule):</p><ul>" + (bl.own.length ? li(bl.own) : "<li>no bond changes between the two ends</li>") + li(bl.mid) + li(bl.odd, "scanbad") + "</ul>" +
+            (bl.mid.length ? "<p class='note'>A bond <i>only at</i> some images is in neither end: there only on the way (e.g. a proton between two atoms).</p>" : "") : "") +
+          ((D.moves || []).length ? "<p><b>Atoms moving more than 1 Å between neighbouring images</b> (after fitting; dashed on the curve):</p><ul>" +
+            li(D.moves.map(function (mv) { return "between images " + mv[0] + " and " + (mv[0] + 1) + ": " + mv[1].map(function (a) { return a[0] + " " + a[1].toFixed(2) + " Å"; }).join(", "); })) + "</ul>" : "") +
+          (Object.keys(ends).length ? "<p><b>The ends</b> (optimised before the NEB):</p><ul>" + endTxt("left") + endTxt("right") + "</ul>" : "") +
+          (st_.detail ? "<p><b>mechflow</b> (in that download): " + esc(st_.stage || "") + " – " + esc(st_.detail) + "</p>" : "") +
+          (hasPath ? "<p><code>ase gui " + esc(sid) + "_neb_path.xyz</code> opens every image.</p>" : "");
+        setView(views[0][0]);
+        if (tsbar) tsbar.tsSync();
+      }).catch(function (err) {
+        pane.innerHTML = "<div class='info'>No NEB result for this step.</div>";
+        if (window.console) console.error(err);
+      });
     }
     function showDFT() {
       load("dft", ch, sid).then(function (D) {
@@ -1387,7 +1758,7 @@
       })[0];
       if (!lab) return;
       var tick = document.createElementNS(ns, "tspan");
-      tick.setAttribute("class", "rvtick" + (r_.tsneb ? " rvorange" : "")); tick.setAttribute("fill", r_.tsneb ? "#e07b00" : "#1b7f3b");
+      tick.setAttribute("class", "rvtick" + (orange(r_) ? " rvorange" : "")); tick.setAttribute("fill", orange(r_) ? "#e07b00" : "#1b7f3b");
       tick.textContent = " \u2713";
       lab.appendChild(tick);
     });
@@ -1930,12 +2301,36 @@
   /* a step you ticked in its window: its NEB start, its SCAN start, or its TS-guess path for the NEB (Geoff, 2026-11-17:
      "if I tick 3D: TS guess and path, then tick the mechanistic step in network and steps") */
   function happy(r) { return !!(r && (r.neb || r.scan || r.tsp)); }
+  /* a step whose NEB result can take a TS tick: it has a path, and the project still does its Step 2 by NEB */
+  function nebPath(stp) { return !!(stp && stp.nebres && stp.nebres.path && stp.nebres.route !== "scan"); }
+  /* mechflow's status of a step or species on the cluster (the newest download), short for a table cell: [text, all of it] */
+  function clShort(c) {
+    if (!c) return ["", ""];
+    var d = String(c[1] || "").replace(/\s+-\s+see .*$/, "").replace(/;\s*'mechflow.*$/, "").replace(/: look at .*$/, "").replace(/: check it, then .*$/, "")
+      .replace(/\s+->\s*mechflow.*$/, "").replace(/\s*\((?:Step2Bb|neb\.ends|calculate\.skip)[^)]*\)/g, "").replace(/^calculate\.skip_steps in project\.yaml$/, "")
+      .replace(/\s+/g, " ").trim();
+    var t = c[0] + (d ? ": " + d : "");
+    return [t.length > 58 ? t.slice(0, 57) + "\u2026" : t, c[0] + ": " + c[1]];
+  }
+  function clCell(c, stp) {
+    var t = clShort(c), cls = !c ? "" : /CHECK|did not converge|failed/i.test(c[0] + " " + c[1]) ? " clbad" : /running/.test(c[1]) ? " clrun" :
+      c[0] === "ok" || /converged/.test(c[1]) ? " clok" : "";
+    var it = stp && stp.nebres && stp.nebres.iters && /NEB/.test(c ? c[0] : "") && /running|did not converge/.test(c ? c[1] : "") ? " (it. " + stp.nebres.iters + ")" : "";
+    return "<td class='cl" + cls + "' title='" + esc(t[1]) + "'>" + esc(t[0]) + esc(it) + "</td>";
+  }
   /* what the Steps table and the network tick, as the Ticks select says: the Step 2 start (happy), or the TS search from
      the step's SCAN or NEB result */
   function ticked(r) { return S.tickmode === "ts" ? !!(r && (r.ts || r.tsneb)) : happy(r); }
-  function tsWhere(r) { return r.tsat ? "image " + r.tsat + (r.tspart ? " of part " + r.tspart : "") : "the maximum"; }
+  /* an orange tick: a step whose SCAN is repeated as an NEB (tsneb); green once a TS search is ticked as well (from that
+     NEB's result) when the ticks are the TS search */
+  function orange(r) { return !!(r && r.tsneb && !(S.tickmode === "ts" && r.ts)); }
+  function tsWhere(r) {               // where a TS tick starts the TS search: its SCAN result's maximum or point, or its NEB
+    if (r.tsfrom === "neb") return r.tsat ? "image " + r.tsat + " of its NEB" : "the climbing image of its NEB";
+    return r.tsat ? "image " + r.tsat + (r.tspart ? " of part " + r.tspart : "") : "the maximum";
+  }
   function tickedWhat(r) {
-    return S.tickmode !== "ts" ? happyWhat(r) : r.tsneb ? "a retry with an NEB from its SCAN's points (" + (r.tsnebn || 50) + " images)" :
+    return S.tickmode !== "ts" ? happyWhat(r) : r.ts && r.tsneb ? "the TS search from " + tsWhere(r) + " (its SCAN repeated as an NEB, " + (r.tsnebn || 50) + " images)" :
+      r.tsneb ? "a retry with an NEB from its SCAN's points (" + (r.tsnebn || 50) + " images)" :
       "the TS search from " + tsWhere(r);
   }
   function happyWhat(r) {
@@ -1948,12 +2343,13 @@
       var t = (s + " " + sp[s].name + " " + sp[s].formula).toLowerCase();
       if ((q && t.indexOf(q) < 0) || (hideBad() && sp[s].fail)) return;
       var used = sp[s].used_by.join(", ") || (sp[s].start_of.length ? "SCAN start of " + sp[s].start_of.join(", ") : "");
-      rows.push({ key: [s, chText(sp[s].name).toLowerCase(), sp[s].formula, used],
+      rows.push({ key: [s, chText(sp[s].name).toLowerCase(), sp[s].formula, used, (sp[s].cl || [""])[0]],
         html: "<tr data-s='" + esc(s) + "'><td class='id'>" + esc(s) + "</td><td>" + esc(chText(sp[s].name)) +
         (sp[s].fail ? " <span class='xfail'>&#10007; " + esc(sp[s].fail) + "</span>" : "") + "</td><td>" + esc(sp[s].formula) + "</td><td>" +
-        esc(used) + "</td></tr>" });
+        esc(used) + "</td>" + clCell(sp[s].cl) + "</tr>" });
     });
-    $("#sptable").innerHTML = sortHead("sp", [["ID"], ["name"], ["formula"], ["mechanisms"]]) + "<tbody>" +
+    $("#sptable").innerHTML = sortHead("sp", [["ID"], ["name"], ["formula"], ["mechanisms"],
+      ["cluster", "its Step 1 on the cluster: mechflow status in the newest download from Mahuika" + (M().cluster ? " (" + M().cluster.when + ")" : "")]]) + "<tbody>" +
       sortRows("sp", rows).map(function (r) { return r.html; }).join("") + "</tbody>";
     var st = M().steps;
     rows = [];
@@ -1962,9 +2358,10 @@
       if ((q && t.indexOf(q) < 0) || (hideBad() && st[s].fails && st[s].fails.length)) return;
       var r0 = rv(S.ch, s), used = st[s].used_by.filter(function (m) { return baseMech(m); }).join(", ");
       rows.push({ key: [s, chText(st[s].name).toLowerCase(), st[s].reaction, used,
-                        st[s].neb === true ? (st[s].neb_flags ? 1 : 0) : 2, ticked(r0) ? 0 : (S.tickmode === "ts" ? (st[s].scanres ? 1 : "") : (r0.tsp ? 1 : (r0.note ? 2 : "")))], html:
+                        st[s].neb === true ? (st[s].neb_flags ? 1 : 0) : 2, ticked(r0) ? 0 : (S.tickmode === "ts" ? (st[s].scanres || nebPath(st[s]) ? 1 : "") : (r0.tsp ? 1 : (r0.note ? 2 : ""))),
+                        clShort(st[s].cl)[0]], html:
       "<tr data-t='" + esc(s) + "'><td class='id' style='color:" + esc(st[s].colour) + "'>" + esc(s) +
-        (ticked(r0) ? " <span class='rvtick" + (r0.tsneb ? " rvorange" : "") + "' title='ticked: " + esc(tickedWhat(r0) + (r0.tsneb && S.tickmode !== "ts" ?
+        (ticked(r0) ? " <span class='rvtick" + (orange(r0) ? " rvorange" : "") + "' title='ticked: " + esc(tickedWhat(r0) + (r0.tsneb && S.tickmode !== "ts" ?
           "; its SCAN is to be repeated as an NEB" : "") + (rvWho(r0) ? " (" + rvWho(r0) + ")" : "")) + "'>&#10003;</span>" : "") +
         "</td><td>" + esc(chText(st[s].name)) +
         (st[s].fails && st[s].fails.length ? " <span class='xfail'>&#10007; cannot happen as drawn: " + esc(st[s].fails.join(", ")) + " does not hold (DFT)</span>" : "") +
@@ -1976,19 +2373,21 @@
         (r0.t && !r0.saved && Rv.shared ? " rvlocal' title='not saved to the repository yet (sign in with GitHub to save it)'>" : "'>") +
         (function (r) {
           if (S.tickmode === "ts")
-            return (r.ts ? "<span class='rvok'>TS&nbsp;&#10003;</span> <span class='rvts'>from " + esc(tsWhere(r)) + "</span> " :
-              r.tsneb ? "<span class='rvok rvorange'>NEB&nbsp;&#10003;</span> <span class='rvts'>from the SCAN, " + (r.tsnebn || 50) + " images</span> " :
-              st[s].scanres ? "<span class='rvtsno' title='a SCAN result is on the site: tick its TS search in the step window (SCAN result)'>SCAN result</span> " : "") +
+            return (r.ts ? "<span class='rvok'>TS&nbsp;&#10003;</span> <span class='rvts'>from " + esc(tsWhere(r)) + "</span> " : "") +
+              (r.tsneb ? "<span class='rvok rvorange'>NEB&nbsp;&#10003;</span> <span class='rvts'>from the SCAN, " + (r.tsnebn || 50) + " images</span> " : "") +
+              (!r.ts && !r.tsneb ? (nebPath(st[s]) ? "<span class='rvtsno' title='an NEB result is on the site: tick its TS search in the step window (NEB result)'>NEB result</span> " : "") +
+                (st[s].scanres ? "<span class='rvtsno' title='a SCAN result is on the site: tick its TS search in the step window (SCAN result)'>SCAN result</span> " : "") : "") +
               (r.note ? "<span class='rvnote' title='" + esc(r.note) + "'>&#9998;&nbsp;" + esc(r.note.length > 40 ? r.note.slice(0, 39) + "\u2026" : r.note) + "</span>" : "");
           return (r.neb ? "<span class='rvok'>NEB&nbsp;&#10003;</span> " : "") + (r.scan ? "<span class='rvok'>SCAN&nbsp;&#10003;</span> " : "") +
             (r.tsp ? "<span class='rvtsp' title='start its NEB from the TS-guess path (send the list to Claude)'>TS&nbsp;path</span> " : "") +
             (r.img ? "<span class='rvimg' title='the number of images of its NEB (chosen in 3D: NEB start)'>" + r.img + "&nbsp;images</span> " : "") +
             (r.note ? "<span class='rvnote' title='" + esc(r.note) + "'>&#9998;&nbsp;" + esc(r.note.length > 40 ? r.note.slice(0, 39) + "\u2026" : r.note) + "</span>" : "");
-        })(r0) + "</td></tr>" });
+        })(r0) + "</td>" + clCell(st[s].cl, st[s]) + "</tr>" });
     });
     $("#sttable").innerHTML = sortHead("st", [["ID"], ["what happens"], ["reaction"], ["mechanisms"],
       ["NEB start", "the NEB starting path (3D: NEB start in the step window)"],
-      ["review", "the Step 2 review: tick a start in the step window (3D: NEB start, 3D: SCAN, the TS-guess path)"]]) + "<tbody>" +
+      ["review", "the Step 2 review: tick a start in the step window (3D: NEB start, 3D: SCAN, the TS-guess path)"],
+      ["cluster", "where the step is on the cluster: mechflow status in the newest download from Mahuika" + (M().cluster ? " (" + M().cluster.when + ")" : "")]]) + "<tbody>" +
       sortRows("st", rows).map(function (r) { return r.html; }).join("") + "</tbody>";
     reviewPanel();
     tickArrows();                    // the review may have changed (tick, Clear, Import): the network's ticks follow
@@ -2055,52 +2454,131 @@
   /* the lines for the TS searches you ticked: mechflow's maximum with 'approve --guess'; another point with 'next <step>
      --image k' (--force where an OptTS was written already: the old one is kept as Step3_Opt_TS_old1) */
   function tsCommands(ch) {
-    var steps = M().steps, approve = [], lines = [], warn = [], nebs = [], nebTodo = [], nebNo = [];
+    var steps = META.ch[ch].steps, approve = [], lines = [], warn = [], nebs = [], nebTodo = [], nebNo = [], approveCI = [], done = [], cancel = [];
+    var nebPast = [], nebCheck = [];
+    /* an OptTS that the newest download has: written (and in the queue) when mechflow's stage of the step is OptTS; where
+       it starts (st.ots: matched against the SCAN points and the NEB path); replacing it needs --force, and its job
+       cancelled first if it is in the queue */
+    var optOf = function (sid) {
+      var stp = steps[sid] || {}, cl = stp.cl || [];
+      return { on: cl[0] === "OptTS" || (!cl.length && ((stp.scanres || {}).stage === "OptTS" || (stp.nebres || {}).stage === "OptTS")),
+               queued: cl[0] === "OptTS" && /submitted|running/.test(cl[1] || ""), ots: stp.ots || null };
+    };
+    var replace = function (sid, o) { if (o.on && o.queued && o.ots && o.ots.job) cancel.push("scancel -u $USER -n " + o.ots.job); };
+    /* lines added by hand to the OptTS input on the cluster (st.ots.hand: Hybrid_Hess, TS_Mode ...), which 'mechflow next
+       --force' does not write: the input kept before, and put back after (the new start's file named in it; a distance of
+       the old start taken out of their comments) */
+    var keepOf = function (sid, o) { return o.on && o.ots && o.ots.hand && o.ots.hand.length ? "calcs/Steps/" + sid + "/OptTS_orca.inp.with_hand_lines" : ""; };
+    var handWhat = function (h) {
+      var k = [];
+      h.forEach(function (x) { var m = /^\s*([A-Za-z_]+)/.exec(x); if (m && k.indexOf(m[1]) < 0) k.push(m[1]); });
+      return k.join(", ");
+    };
+    var keepLine = function (sid, keep, ots) {
+      return "cp calcs/Steps/" + sid + "/Step3_Opt_TS/orca.inp " + keep + "    # its input on the cluster has line(s) added by hand (" +
+        handWhat(ots.hand) + "), which 'mechflow next' does not write: kept, and put back below";
+    };
+    var restoreLine = function (sid, keep, ots, xyz) {
+      var e = [];
+      if (ots.xyz && ots.xyz !== xyz) e.push("-e 's/" + ots.xyz.replace(/[.]/g, "\\.") + "/" + xyz + "/'");
+      if (ots.hand.some(function (x) { return / A in the guess\)/.test(x); })) e.push("-e 's/ ([0-9.]* A in the guess)//' -e 's/, [0-9.]* A in the guess)/)/'");
+      var to = "calcs/Steps/" + sid + "/Step3_Opt_TS/orca.inp";
+      return (e.length ? "sed " + e.join(" ") + " " + keep + " > " + to : "cp " + keep + " " + to) + "    # the input again with its hand-added lines" +
+        (e.length ? " (" + [ots.xyz && ots.xyz !== xyz ? "the new start's file named" : "", / A in the guess\)/.test(ots.hand.join("\n")) ? "the old start's distance taken out of their comment" : ""]
+          .filter(Boolean).join("; ") + ")" : "");
+    };
     reviewKeys(ch).forEach(function (sid) {
-      var r = rv(ch, sid), R = (steps[sid] || {}).scanres;
+      var r = rv(ch, sid), R = (steps[sid] || {}).scanres, N = (steps[sid] || {}).nebres;
       if (r.tsneb) {                       // an NEB from the SCAN's points: built on the Mac with that many images?
         var nn = r.tsnebn || 50;
+        var cl0 = ((steps[sid] || {}).cl || [])[0];
         if (!R || R.nebok !== true) nebNo.push(sid + " (" + (R ? R.nebok : "no SCAN result on the site") + ")");
-        else if ((steps[sid] || {}).nebscan === nn) nebs.push(sid);
-        else nebTodo.push(sid + " (" + nn + " images)");
-        return;
+        else if ((steps[sid] || {}).nebscan !== nn) nebTodo.push(sid + " (" + nn + " images)");
+        else if (cl0 === "CHECK") nebCheck.push(sid);       // approved; an end changed while it was optimised
+        else if (cl0 && cl0 !== "approve" && cl0 !== "waiting") nebPast.push(sid);   // approved already: on its way
+        else nebs.push(sid);
       }
       if (!r.ts) return;
-      if (!R) { warn.push(sid + " (no SCAN result on the site)"); return; }
-      if (!r.tsat && (R.max === null || R.max === undefined)) { warn.push(sid + " (its SCAN has no maximum: choose a point)"); return; }
-      var im = r.tsat || R.imax, part = r.tsat ? (r.tspart || 1) : (R.pmax || 1), optts = R.stage === "OptTS";
-      var shadow = (R.pimg || []).slice(part).some(function (hi) { return hi >= im; });     // a later part has that image too
-      if (shadow) {
-        warn.push(sid + " (image " + im + " of part " + part + ": a later part has an image " + im + " too, and 'mechflow next --image " + im +
-          "' would take that one; ask Claude)");
+      var o = optOf(sid), ots = o.ots;
+      if (r.tsfrom === "neb") {            // the TS search from the step's NEB result: its climbing image, or image tsat
+        var optN = o.on, asTicked = !!ots && ots.src === "neb" && (!r.tsat ? !!ots.ci : ots.image === r.tsat || (!!ots.ci && N && N.ci === r.tsat));
+        if (!N || !N.path) warn.push(sid + " (no NEB path on the site)");
+        else if (N.route === "scan") warn.push(sid + " (its Step 2 is a SCAN in project.yaml now, not this NEB)");
+        else if (!r.tsat && !N.conv) warn.push(sid + " (its NEB has not converged, so it has no climbing image yet: choose an image)");
+        else if (optN && asTicked) done.push(sid);
+        else if (!r.tsat && !optN) approveCI.push(sid);
+        else {
+          if (optN) replace(sid, o);
+          var keepN = keepOf(sid, o);
+          if (keepN) lines.push(keepLine(sid, keepN, ots));
+          lines.push("mechflow next " + sid + " --image " + (r.tsat || N.ci) + (optN ? " --force" : "") + "    # " + (r.tsat ? "image " + r.tsat : "the climbing image (image " + N.ci + ")") + " of its NEB" +
+            (N.state === "running" ? " (still running: the image as it is when you run this; scancel the NEB first if it should stop)" : "") +
+            (optN ? "; replaces the OptTS that was written (moved to Step3_Opt_TS_old<n>)" : ""));
+          if (keepN) lines.push(restoreLine(sid, keepN, ots, "NEB_TS_guess.xyz"));
+        }
         return;
       }
-      if (!r.tsat && !optts) approve.push(sid);
-      else lines.push("mechflow next " + sid + " --image " + im + (optts ? " --force" : "") + "    # " +
-        (r.tsat ? "image " + im + (part > 1 ? " of part " + part : "") : "the maximum (image " + im + ")") +
-        (optts ? "; replaces the OptTS that was written (kept as Step3_Opt_TS_old1)" : ""));
+      if (r.tsneb) return;                 // the NEB retry instead of a TS search from the SCAN
+      if (!R) { warn.push(sid + " (no SCAN result on the site)"); return; }
+      if (!r.tsat && (R.max === null || R.max === undefined)) { warn.push(sid + " (its SCAN has no maximum: choose a point)"); return; }
+      var im = r.tsat || R.imax, part = r.tsat ? (r.tspart || 1) : (R.pmax || 1), optts = o.on;
+      if (optts && ots && ots.src === "scan" && ots.image === im && ots.part === part) { done.push(sid); return; }
+      var shadow = (R.pimg || []).slice(part).some(function (hi) { return hi >= im; });     // a later part has that image too
+      if (!r.tsat && !optts) { approve.push(sid); return; }     // mechflow's own maximum (approve --guess takes the right part)
+      if (optts) replace(sid, o);
+      var pad = function (k) { return ("00" + k).slice(-3); }, keepS = keepOf(sid, o), f = "orca." + pad(im) + ".xyz";
+      if (keepS) lines.push(keepLine(sid, keepS, ots));
+      lines.push("mechflow next " + sid + " --image " + im + (optts ? " --force" : "") + "    # " +
+        (r.tsat ? "image " + im + (part > 1 || shadow ? " of part " + part : "") : "the maximum (image " + im + (shadow ? " of part " + part : "") + ")") +
+        (optts ? "; replaces the OptTS that was written (moved to Step3_Opt_TS_old<n>)" + (ots && ots.src === "scan" ? ", which starts from image " + ots.image +
+          (ots.part > 1 || shadow ? " of part " + ots.part : "") : "") : "") +
+        (shadow ? "; 'next --image " + im + "' takes the last part's image " + im + ", so part " + part + "'s is copied over it:" : ""));
+      if (shadow) {
+        lines.push("cp calcs/Steps/" + sid + "/Step2Ba_SCAN/SCAN_" + part + "/" + f + " calcs/Steps/" + sid + "/Step3_Opt_TS/" + f);
+        lines.push("echo \"TS guess: Step2Ba_SCAN/SCAN_" + part + "/" + f + " (SCAN part " + part + ", image " + im + ") - chosen on the website; copied by hand over " +
+          "the point of the last part that 'mechflow next --image " + im + "' took\" > calcs/Steps/" + sid + "/Step3_Opt_TS/TS_guess_from_SCAN.txt");
+      }
+      if (keepS) lines.push(restoreLine(sid, keepS, ots, f));
     });
     var out = ["# the " + CHN[ch] + " project (Ch_" + ch + "): the TS searches (OptTS) and NEB retries you ticked; run these in its folder on the cluster"];
+    if (cancel.length) out.push("# first cancel the OptTS jobs (in the queue) that the lines below replace:");
+    out = out.concat(cancel);
     if (approve.length) out.push("mechflow approve " + approve.join(" ") + " --guess    # from mechflow's maximum");
+    if (approveCI.length) out.push("mechflow approve " + approveCI.join(" ") + " --guess    # from the climbing image of the NEB");
     out = out.concat(lines);
     if (nebs.length) out.push("mechflow approve " + nebs.join(" ") + " --start --note 'NEB from the SCAN points'    # after copying neb/ and project.yaml (RUN_ON_MAHUIKA.md)");
-    out.push(approve.length || nebs.length ? "mechflow next && mechflow submit" : lines.length ? "mechflow submit" : "# (nothing ticked yet)");
+    var endsReady = nebPast.filter(function (sid) { return /ends ready/.test(((steps[sid] || {}).cl || [])[1] || ""); });
+    if (endsReady.length) out.push("# NEB retries whose two ends are optimised: 'mechflow next' writes their NEBs: " + endsReady.join(", "));
+    out.push(approve.length || approveCI.length || nebs.length || endsReady.length ? "mechflow next && mechflow submit" : lines.length ? "mechflow submit" :
+      done.length || nebPast.length || nebCheck.length ? "# (nothing to run for these ticks)" : "# (nothing ticked yet)");
+    if (nebPast.length) out.push("# NEB retries from the SCAN approved already (on the cluster: past their approval): " + nebPast.join(", "));
+    if (nebCheck.length) out.push("# NEB retries from the SCAN with an end that changed while it was optimised (mechflow: CHECK; see its NEB result tab): " + nebCheck.join(", "));
+    if (done.length) out.push("# already written as ticked (its OptTS starts from that point or image" + ((META.ch[ch].cluster || {}).when ? ", in the download of " + META.ch[ch].cluster.when : "") + "): " + done.join(", "));
     if (warn.length) out.push("# not written: " + warn.join("; "));
     if (nebTodo.length) out.push("# NEB from the SCAN's points, to be built on the Mac (ask Claude): " + nebTodo.join(", "));
     if (nebNo.length) out.push("# NEB from the SCAN not possible: " + nebNo.join("; "));
     return out.join("\n");
   }
   function tsPanel(el) {
-    var st = M().steps, ids = reviewKeys(S.ch).filter(function (sid) { return rv(S.ch, sid).ts; });
+    var st = M().steps, ids = reviewKeys(S.ch).filter(function (sid) { var r = rv(S.ch, sid); return r.ts && r.tsfrom !== "neb"; });
+    var idsN = reviewKeys(S.ch).filter(function (sid) { var r = rv(S.ch, sid); return r.ts && r.tsfrom === "neb"; });
     var nb = reviewKeys(S.ch).filter(function (sid) { return rv(S.ch, sid).tsneb; });
     var res = Object.keys(st).filter(function (s) { return st[s].scanres; }).sort(nat);
     var todo = res.filter(function (s) { return !rv(S.ch, s).ts && !rv(S.ch, s).tsneb; });
+    var nres = Object.keys(st).filter(function (s) { return nebPath(st[s]); }).sort(nat);
+    var todoN = nres.filter(function (s) { return !rv(S.ch, s).ts; });
+    var linkN = function (s) {
+      var N = st[s].nebres;
+      return "<a href='#' data-step='" + esc(s) + "' data-pane='e'>" + esc(s) + "</a>" + (N.conv ? "<span class='rvconv' title='converged: its climbing image is ready'> (converged)</span>" :
+        N.state !== "running" ? "<span class='rvtsno' title='" + esc(N.detail || N.state) + "'> (" + esc(N.state) + ")</span>" : "");
+    };
     var open = el.dataset.open === "1";
     var link = function (s) { return "<a href='#' data-step='" + esc(s) + "' data-pane='r'>" + esc(s) + "</a>"; };
     el.innerHTML = "<b>TS review</b> (" + esc(CHN[S.ch]) + "): " + ids.length + " step" + (ids.length === 1 ? "" : "s") +
       " ticked to start the TS search (OptTS) from " + (ids.length === 1 ? "its" : "their") + " SCAN result" +
-      " (from the maximum unless another point was chosen), " + nb.length + " to retry with an NEB from " + (nb.length === 1 ? "its" : "their") +
-      " SCAN's points. Tick it in the step window (<i>SCAN result</i>). " +
+      " (from the maximum unless another point was chosen), " + idsN.length + " from " + (idsN.length === 1 ? "its" : "their") +
+      " NEB result (the climbing image unless another image was chosen), " + nb.length + " to retry with an NEB from " + (nb.length === 1 ? "its" : "their") +
+      " SCAN's points. Tick it in the step window (<i>SCAN result</i> or <i>NEB result</i>). " +
       "<button data-r='cmd'>" + (open ? "Hide" : "Show") + " the mechflow lines</button><button data-r='dl'>Download</button>" +
       "<button data-r='imp'>Import</button><button data-r='clear'>Clear the TS ticks (" + esc(CHN[S.ch]) + ")</button>" +
       "<input type='file' accept='.json,application/json' hidden>" +
@@ -2111,7 +2589,9 @@
         var R = st[s].scanres;
         return link(s) + (R.max === null || R.max === undefined ? "<span class='rvnomax' title='no maximum: choose a point'>*</span>" : "");
       }).join(" ") : "none") + (todo.some(function (s) { return st[s].scanres.max === null || st[s].scanres.max === undefined; }) ?
-        " <span class='note'>(* no maximum: choose a point)</span>" : "") + "</div>";
+        " <span class='note'>(* no maximum: choose a point)</span>" : "") + "</div>" +
+      (nres.length ? "<div class='rvtodo rvnebs'><b>NEB results not ticked for the TS search yet</b> (" + todoN.length + " of " + nres.length +
+        "; still running unless it says otherwise): " + (todoN.length ? todoN.map(linkN).join(" ") : "none") + "</div>" : "");
   }
   function reviewPanel() {
     var el = $("#review");
@@ -2142,8 +2622,18 @@
     });
     var link = function (s) { return "<a href='#' data-step='" + esc(s) + "'>" + esc(s) + "</a>"; };
     var scans = Object.keys(st).filter(function (s) { return st[s].scanres; }).sort(nat);
-    return (scans.length ? "<div class='rvtodo rvscans'><b>SCAN results from the cluster</b> (" + scans.length + "; the energy curve and every point): " +
+    var nebs = Object.keys(st).filter(function (s) { return st[s].nebres && st[s].nebres.path; }).sort(nat);
+    var cl = M().cluster;
+    return (cl ? "<div class='rvtodo rvcl'><b>From the cluster</b>: mechflow status and results copied " + esc(cl.when) +
+        " (the <i>cluster</i> column of the table; each step window's <i>SCAN result</i> and <i>NEB result</i>).</div>" : "") +
+      (scans.length ? "<div class='rvtodo rvscans'><b>SCAN results from the cluster</b> (" + scans.length + "; the energy curve and every point): " +
         scans.map(function (s) { return "<a href='#' data-step='" + esc(s) + "' data-pane='r'>" + esc(s) + "</a>"; }).join(" ") + "</div>" : "") +
+      (nebs.length ? "<div class='rvtodo rvnebres'><b>NEB results from the cluster</b> (" + nebs.length + "; the path, its energy and how it converged; " +
+        "most still running): " + nebs.map(function (s) {
+          var N = st[s].nebres;
+          return "<a href='#' data-step='" + esc(s) + "' data-pane='e' title='" + esc(N.detail || "") + "'>" + esc(s) + "</a>" +
+            (N.conv ? "<span class='rvconv'> (converged)</span>" : N.state !== "running" ? "<span class='rvtsno'> (" + esc(N.state) + ")</span>" : "");
+        }).join(" ") + "</div>" : "") +
       "<div class='rvtodo'><b>Ready to tick, not ticked yet</b> (" + ready.length + "; both ends from DFT structures): " +
       (ready.length ? ready.map(link).join(" ") : "none") + "</div>" +
       (waiting.length ? "<div class='rvtodo rvwait'><b>Waiting for the DFT structures of their intermediates</b> (" + waiting.length + "): " +
@@ -2157,7 +2647,7 @@
       var a = e.target.dataset.r;
       if (e.target.dataset.step) {                       // a step ready to tick: its window, on its NEB start (or SCAN result)
         e.preventDefault();
-        var pn = e.target.dataset.pane === "r" ? "r" : "n";
+        var pn = /^[re]$/.test(e.target.dataset.pane || "") ? e.target.dataset.pane : "n";
         openStep(e.target.dataset.step, "fwd");
         setTimeout(function () { var b = document.querySelector(".win .tabs button[data-p='" + pn + "']"); if (b) b.click(); }, 300);
         return;
