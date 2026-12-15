@@ -775,15 +775,24 @@
         };
         function info(n, flagList, file) {
           var flags = (flagList || []).map(function (f) { return "<li class='nebflag'>" + esc(f) + "</li>"; }).join("");
+          /* a path of its own (Geoff, 2026-12-06: from the SCAN's points; 2026-12-14: between the ends the cluster
+             optimised, urea S31b): ORCA starts from it (mechflow neb.path, Restart_ALLXYZFile) instead of making its own */
+          var given = st.nebfrom === "cluster" || st.nebfrom === "scan";
           $(".nebinfo", pane).innerHTML = "<p>The starting path of an NEB-CI" + (rev ? " (played backwards)" : "") + ": " +
-            (st.nebdrawn ? "built from the drawing like the TS-guess path (the start as drawn, the far end with the step's bonds changed, " +
+            (st.nebfrom === "cluster" ? "built between the two ends the cluster optimised (as they came out; the right end renumbered and turned " +
+             "onto the left one where needed, see <i>Right end</i>), in internal coordinates: each molecule's bond lengths, angles and dihedrals " +
+             "go from one end to the other, the molecules move as wholes round the reaction, and a proton that changes molecule crosses in the " +
+             "middle of the path; <span class='nebn'>" + n + "</span> images between the ends" :
+             st.nebfrom === "scan" ? "the SCAN's points, interpolated along them; <span class='nebn'>" + n + "</span> images between its first and last points" :
+             (st.nebdrawn ? "built from the drawing like the TS-guess path (the start as drawn, the far end with the step's bonds changed, " +
              "force field; both ends optimised first on the cluster)" + (st.nebts ? ", and the NEB starts through the TS guess of the TS-guess path " +
              "(NEB_TS_XYZFILE)" : "") + ", " : "the two ends from the DFT-optimised structures, ") +
             "<span class='nebn'>" + n + "</span> images between them by ASE's IDPP interpolation" +
-            (st.nebimg && st.nebimg.counts.length > 1 ? " (another number: <i>Images between the two ends</i> above; each is its own ASE IDPP path between the same ends)" : "") +
+            (st.nebimg && st.nebimg.counts.length > 1 ? " (another number: <i>Images between the two ends</i> above; each is its own ASE IDPP path between the same ends)" : "")) +
             ". Not a DFT result: <code>ase gui " + esc(file) + "</code>. On the cluster an end of more than one molecule is optimised before the NEB runs " +
             "(the distances listed under it held, so that its molecules stay as set up for the step), " +
-            "and ORCA makes its own IDPP path between them with the project's number of images.</p>" +
+            (given ? "and ORCA starts from this path itself (<code>Restart_ALLXYZFile</code>), with these images and the ends as optimised.</p>" :
+             "and ORCA makes its own IDPP path between them with the project's number of images.</p>") +
             (flags ? "<p><b>Look at:</b></p><ul>" + flags + "</ul>" : "<p>No atoms of different molecules come too close along the path.</p>") +
             "<p><b>Left end</b> (" + esc(P.reaction_left) + "):</p><ul>" + list(P.left) + "</ul>" + held("left") +
             "<p><b>Right end</b> (" + esc(P.reaction_right) + "):</p><ul>" + list(P.right) + "</ul>" + held("right");
