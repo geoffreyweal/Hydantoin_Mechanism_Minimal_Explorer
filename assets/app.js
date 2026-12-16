@@ -476,7 +476,7 @@
       (mechs.length ? mechs.map(function (m) { return "<a data-m='" + esc(m) + "'>" + esc(m) + "</a>"; }).join(", ") : "no mechanism") + "</p>" +
       "<p><b>Step 2 in the project:</b> " + (st.step2 === "scan" ? "a SCAN (<code>step2: scan</code>)" : "an NEB-CI") + ".</p>" +
       (st.cl ? "<p class='clline'><b>On the cluster</b> (mechflow status, " + esc((META.ch[ch].cluster || {}).when || "") + "): " + esc(st.cl[0]) + " &ndash; " +
-        esc(st.cl[1]) + "</p>" : "") +
+        esc(st.cl[1]) + "</p>" : "") + extraJobs(st.extra) +
       "<p class='note'>DFT results appear here after the calculations, once the website is rebuilt.</p>";
     $(".pane[data-p=i] .info", body).addEventListener("click", function (e) {
       if (e.target.dataset.m) { setTab("mech"); showMech(e.target.dataset.m); }
@@ -1132,6 +1132,9 @@
           running: function () { return "<b>Still running</b> on the cluster when this was copied: iteration " + iters + " (" + (D.nimages || n - 2) + " images " + how + "); " +
             (ciOn !== null ? "the climbing image (image " + D.ci + ") has been on since iteration " + ciOn : "the climbing image is not on yet (it switches on once max|Fp| < " + (thr["switch"] || 0.02) + ")") +
             (hasPath ? "; highest image now: " + D.hei + ", " + kj(D.e[D.hei]) + " kJ/mol" : "") + "."; },
+          restarted: function () { return "<b>Restarted</b> on " + esc(D.restarted) + " from its last path (<code>mechflow reset " + esc(sid) + " --stage NEB</code>), and in the queue again. " +
+            "Shown here is the earlier run's last path, after " + iters + " iterations (" + (D.nimages || n - 2) + " images " + how + ")" +
+            (hasPath ? ": highest image " + D.hei + ", " + kj(D.e[D.hei]) + " kJ/mol" : "") + "."; },
           queued: function () { return "<b>In the queue</b>: the NEB has been written and submitted" + (hasPath ? "" : ", and has no path yet") + "."; },
           stopped: function () { return "<b>Stopped</b> after " + iters + " iterations, not converged (" + esc(D.slurm || (D.normal ? "ORCA ended" : "ORCA stopped")) + ")" +
             (hasPath ? "; its last path is shown: highest image " + D.hei + ", " + kj(D.e[D.hei]) + " kJ/mol" : "") + "."; },
@@ -1145,7 +1148,7 @@
           }
         };
         var stateTxt = has(stateFn, D.state) ? stateFn[D.state]() : esc(D.state || "");
-        $(".nebstate", pane).innerHTML = "<p>" + (D.abandoned ? "<span class='scanbad'><b>Not used any more:</b> " + esc(D.abandoned) + ".</span> " : "") + stateTxt +
+        $(".nebstate", pane).innerHTML = "<p>" + (D.abandoned ? "<span class='scanbad'><b>Step 2 by SCAN now:</b> " + esc(D.abandoned) + ".</span> " : "") + stateTxt +
           (st_.stage === "OptTS" ? " Its TS search (OptTS) " + (conv ? "from the climbing image " : "") + "is " + esc(st_.detail) + " (mechflow)." : "") + "</p>";
         var ok = function (v, lim) { return v === null || v === undefined || !lim ? "" : v < lim ? " <span class='nebok'>✓</span>" : " <span class='scanbad'>✗</span>"; };
         var convTxt = lastRow ? "<p><b>At iteration " + lastRow[0] + "</b> (ORCA's thresholds in brackets): max|Fp| = " + lastRow[3].toFixed(4) + " (" + (thr.fp || 0.005) + ")" + ok(lastRow[3], thr.fp || 0.005) +
@@ -2321,11 +2324,22 @@
     var t = c[0] + (d ? ": " + d : "");
     return [t.length > 58 ? t.slice(0, 57) + "\u2026" : t, c[0] + ": " + c[1]];
   }
-  function clCell(c, stp) {
+  /* jobs the cluster's Claude made by hand (made_by_claude.txt in the job folder; mechflow status does not show them) */
+  function extraJobs(ex) {
+    if (!ex || !ex.length) return "";
+    return "<div class='clline extrajobs'><b>Also on the cluster, made by hand by the cluster's Claude</b> (not in mechflow status):<ul>" +
+      ex.map(function (x) { return "<li><code>" + esc(x[0]) + "</code>" + (x[2] ? " (job " + esc(x[2]) + ", " + esc(x[3]) + ")" : "") + ": " + esc(x[1]) + "</li>"; }).join("") +
+      "</ul></div>";
+  }
+  function extraTitle(ex) {
+    return ex && ex.length ? "\nAlso made by hand on the cluster: " + ex.map(function (x) { return x[0] + (x[3] ? " (" + x[3] + ")" : ""); }).join(", ") : "";
+  }
+  function clCell(c, stp, ex) {
     var t = clShort(c), cls = !c ? "" : /CHECK|did not converge|failed/i.test(c[0] + " " + c[1]) ? " clbad" : /running/.test(c[1]) ? " clrun" :
       c[0] === "ok" || /converged/.test(c[1]) ? " clok" : "";
     var it = stp && stp.nebres && stp.nebres.iters && /NEB/.test(c ? c[0] : "") && /running|did not converge/.test(c ? c[1] : "") ? " (it. " + stp.nebres.iters + ")" : "";
-    return "<td class='cl" + cls + "' title='" + esc(t[1]) + "'>" + esc(t[0]) + esc(it) + "</td>";
+    var more = ex && ex.length ? " + " + ex.length + " by hand" : "";
+    return "<td class='cl" + cls + "' title='" + esc(t[1] + extraTitle(ex)) + "'>" + esc(t[0]) + esc(it) + (more ? "<span class='clmore'>" + esc(more) + "</span>" : "") + "</td>";
   }
   /* what the Steps table and the network tick, as the Ticks select says: the Step 2 start (happy), or the TS search from
      the step's SCAN or NEB result */
@@ -2355,7 +2369,7 @@
       rows.push({ key: [s, chText(sp[s].name).toLowerCase(), sp[s].formula, used, (sp[s].cl || [""])[0]],
         html: "<tr data-s='" + esc(s) + "'><td class='id'>" + esc(s) + "</td><td>" + esc(chText(sp[s].name)) +
         (sp[s].fail ? " <span class='xfail'>&#10007; " + esc(sp[s].fail) + "</span>" : "") + "</td><td>" + esc(sp[s].formula) + "</td><td>" +
-        esc(used) + "</td>" + clCell(sp[s].cl) + "</tr>" });
+        esc(used) + "</td>" + clCell(sp[s].cl, null, sp[s].extra) + "</tr>" });
     });
     $("#sptable").innerHTML = sortHead("sp", [["ID"], ["name"], ["formula"], ["mechanisms"],
       ["cluster", "its Step 1 on the cluster: mechflow status in the newest download from Mahuika" + (M().cluster ? " (" + M().cluster.when + ")" : "")]]) + "<tbody>" +
@@ -2391,7 +2405,7 @@
             (r.tsp ? "<span class='rvtsp' title='start its NEB from the TS-guess path (send the list to Claude)'>TS&nbsp;path</span> " : "") +
             (r.img ? "<span class='rvimg' title='the number of images of its NEB (chosen in 3D: NEB start)'>" + r.img + "&nbsp;images</span> " : "") +
             (r.note ? "<span class='rvnote' title='" + esc(r.note) + "'>&#9998;&nbsp;" + esc(r.note.length > 40 ? r.note.slice(0, 39) + "\u2026" : r.note) + "</span>" : "");
-        })(r0) + "</td>" + clCell(st[s].cl, st[s]) + "</tr>" });
+        })(r0) + "</td>" + clCell(st[s].cl, st[s], st[s].extra) + "</tr>" });
     });
     $("#sttable").innerHTML = sortHead("st", [["ID"], ["what happens"], ["reaction"], ["mechanisms"],
       ["NEB start", "the NEB starting path (3D: NEB start in the step window)"],
