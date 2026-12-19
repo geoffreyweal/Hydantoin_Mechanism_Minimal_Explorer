@@ -1132,7 +1132,7 @@
           running: function () { return "<b>Still running</b> on the cluster when this was copied: iteration " + iters + " (" + (D.nimages || n - 2) + " images " + how + "); " +
             (ciOn !== null ? "the climbing image (image " + D.ci + ") has been on since iteration " + ciOn : "the climbing image is not on yet (it switches on once max|Fp| < " + (thr["switch"] || 0.02) + ")") +
             (hasPath ? "; highest image now: " + D.hei + ", " + kj(D.e[D.hei]) + " kJ/mol" : "") + "."; },
-          restarted: function () { return "<b>Restarted</b> on " + esc(D.restarted) + " from its last path (<code>mechflow reset " + esc(sid) + " --stage NEB</code>), and in the queue again. " +
+          restarted: function () { return "<b>Restarted</b> on " + esc(D.restarted) + " from its last path (<code>mechflow reset " + esc(sid) + " --stage NEB</code>), " + (D.inqueue ? "and in the queue again. " : "but not in the queue when this was copied (cancelled). ") +
             "Shown here is the earlier run's last path, after " + iters + " iterations (" + (D.nimages || n - 2) + " images " + how + ")" +
             (hasPath ? ": highest image " + D.hei + ", " + kj(D.e[D.hei]) + " kJ/mol" : "") + "."; },
           queued: function () { return "<b>In the queue</b>: the NEB has been written and submitted" + (hasPath ? "" : ", and has no path yet") + "."; },
@@ -2327,7 +2327,7 @@
   /* jobs the cluster's Claude made by hand (made_by_claude.txt in the job folder; mechflow status does not show them) */
   function extraJobs(ex) {
     if (!ex || !ex.length) return "";
-    return "<div class='clline extrajobs'><b>Also on the cluster, made by hand by the cluster's Claude</b> (not in mechflow status):<ul>" +
+    return "<div class='clline extrajobs'><b>Also on the cluster, made by hand by Claude</b> (not in mechflow status; split SCANs wait for the part before them):<ul>" +
       ex.map(function (x) { return "<li><code>" + esc(x[0]) + "</code>" + (x[2] ? " (job " + esc(x[2]) + ", " + esc(x[3]) + ")" : "") + ": " + esc(x[1]) + "</li>"; }).join("") +
       "</ul></div>";
   }
