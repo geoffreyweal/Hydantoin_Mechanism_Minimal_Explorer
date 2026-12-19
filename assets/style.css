@@ -304,6 +304,7 @@ td.rv.rvlocal { box-shadow: inset 3px 0 0 var(--accent); }
 td.cl { font-size: 12px; max-width: 280px; color: var(--muted); }
 td.cl.clbad { color: var(--bad); }
 td.cl.clrun { color: var(--accent); }
+td.cl.cldrawn { font-style: italic; }
 td.cl .clmore { color: var(--accent); white-space: nowrap; }
 .extrajobs ul { margin: 4px 0 0 18px; padding: 0; }
 .extrajobs li { font-size: 12.5px; margin: 2px 0; }

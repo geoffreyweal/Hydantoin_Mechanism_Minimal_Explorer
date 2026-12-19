@@ -476,7 +476,10 @@
       (mechs.length ? mechs.map(function (m) { return "<a data-m='" + esc(m) + "'>" + esc(m) + "</a>"; }).join(", ") : "no mechanism") + "</p>" +
       "<p><b>Step 2 in the project:</b> " + (st.step2 === "scan" ? "a SCAN (<code>step2: scan</code>)" : "an NEB-CI") + ".</p>" +
       (st.cl ? "<p class='clline'><b>On the cluster</b> (mechflow status, " + esc((META.ch[ch].cluster || {}).when || "") + "): " + esc(st.cl[0]) + " &ndash; " +
-        esc(st.cl[1]) + "</p>" : "") + extraJobs(st.extra) +
+        esc(st.cl[1]) + "</p>" : "") +
+      (st.drawnonly ? "<p class='clline'><b>Drawn only</b>: this step is not in the project on the cluster, so nothing is calculated " +
+        "for it here; it is one event of a concerted step that the cluster SCANs one event at a time (2026-12-20).</p>" : "") +
+      extraJobs(st.extra) +
       "<p class='note'>DFT results appear here after the calculations, once the website is rebuilt.</p>";
     $(".pane[data-p=i] .info", body).addEventListener("click", function (e) {
       if (e.target.dataset.m) { setTab("mech"); showMech(e.target.dataset.m); }
@@ -2334,7 +2337,9 @@
   function extraTitle(ex) {
     return ex && ex.length ? "\nAlso made by hand on the cluster: " + ex.map(function (x) { return x[0] + (x[3] ? " (" + x[3] + ")" : ""); }).join(", ") : "";
   }
-  function clCell(c, stp, ex) {
+  function clCell(c, stp, ex, drawnonly) {
+    if (drawnonly) return "<td class='cl cldrawn' title='Drawn only: not in the project on the cluster (no calculation). " +
+      "A concerted step split into one event at a time (2026-12-20).'>drawn only</td>";
     var t = clShort(c), cls = !c ? "" : /CHECK|did not converge|failed/i.test(c[0] + " " + c[1]) ? " clbad" : /running/.test(c[1]) ? " clrun" :
       c[0] === "ok" || /converged/.test(c[1]) ? " clok" : "";
     var it = stp && stp.nebres && stp.nebres.iters && /NEB/.test(c ? c[0] : "") && /running|did not converge/.test(c ? c[1] : "") ? " (it. " + stp.nebres.iters + ")" : "";
@@ -2369,7 +2374,7 @@
       rows.push({ key: [s, chText(sp[s].name).toLowerCase(), sp[s].formula, used, (sp[s].cl || [""])[0]],
         html: "<tr data-s='" + esc(s) + "'><td class='id'>" + esc(s) + "</td><td>" + esc(chText(sp[s].name)) +
         (sp[s].fail ? " <span class='xfail'>&#10007; " + esc(sp[s].fail) + "</span>" : "") + "</td><td>" + esc(sp[s].formula) + "</td><td>" +
-        esc(used) + "</td>" + clCell(sp[s].cl, null, sp[s].extra) + "</tr>" });
+        esc(used) + "</td>" + clCell(sp[s].cl, null, sp[s].extra, sp[s].drawnonly) + "</tr>" });
     });
     $("#sptable").innerHTML = sortHead("sp", [["ID"], ["name"], ["formula"], ["mechanisms"],
       ["cluster", "its Step 1 on the cluster: mechflow status in the newest download from Mahuika" + (M().cluster ? " (" + M().cluster.when + ")" : "")]]) + "<tbody>" +
@@ -2405,7 +2410,7 @@
             (r.tsp ? "<span class='rvtsp' title='start its NEB from the TS-guess path (send the list to Claude)'>TS&nbsp;path</span> " : "") +
             (r.img ? "<span class='rvimg' title='the number of images of its NEB (chosen in 3D: NEB start)'>" + r.img + "&nbsp;images</span> " : "") +
             (r.note ? "<span class='rvnote' title='" + esc(r.note) + "'>&#9998;&nbsp;" + esc(r.note.length > 40 ? r.note.slice(0, 39) + "\u2026" : r.note) + "</span>" : "");
-        })(r0) + "</td>" + clCell(st[s].cl, st[s], st[s].extra) + "</tr>" });
+        })(r0) + "</td>" + clCell(st[s].cl, st[s], st[s].extra, st[s].drawnonly) + "</tr>" });
     });
     $("#sttable").innerHTML = sortHead("st", [["ID"], ["what happens"], ["reaction"], ["mechanisms"],
       ["NEB start", "the NEB starting path (3D: NEB start in the step window)"],
