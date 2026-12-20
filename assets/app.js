@@ -474,12 +474,12 @@
       "<p><b>SCAN in mechflow:</b> atoms " + st.scan.atoms.join(", ") + " (from <a data-mol='" + esc(st.start) + "'>" + esc(st.start) + "</a>), " +
       (st.scan.mode === "stretch" ? "stretched" : "brought together") + " from " + st.scan.d0 + " to " + st.scan.to + " &Aring;.</p><p><b>Used by:</b> " +
       (mechs.length ? mechs.map(function (m) { return "<a data-m='" + esc(m) + "'>" + esc(m) + "</a>"; }).join(", ") : "no mechanism") + "</p>" +
-      "<p><b>Step 2 in the project:</b> " + (st.step2 === "scan" ? "a SCAN (<code>step2: scan</code>)" : "an NEB-CI") + ".</p>" +
+      (st.drawnonly ? "" : "<p><b>Step 2 in the project:</b> " + (st.step2 === "scan" ? "a SCAN (<code>step2: scan</code>)" : "an NEB-CI") + ".</p>") +
       (st.cl ? "<p class='clline'><b>On the cluster</b> (mechflow status, " + esc((META.ch[ch].cluster || {}).when || "") + "): " + esc(st.cl[0]) + " &ndash; " +
         esc(st.cl[1]) + "</p>" : "") +
       (st.drawnonly ? "<p class='clline'><b>Drawn only</b>: this step is not in the project on the cluster, so nothing is calculated " +
         "for it here; it is one event of a concerted step that the cluster SCANs one event at a time (2026-12-20).</p>" : "") +
-      extraJobs(st.extra) +
+      splitInfo(sid, ch) + extraJobs(st.extra) +
       "<p class='note'>DFT results appear here after the calculations, once the website is rebuilt.</p>";
     $(".pane[data-p=i] .info", body).addEventListener("click", function (e) {
       if (e.target.dataset.m) { setTab("mech"); showMech(e.target.dataset.m); }
@@ -1256,6 +1256,7 @@
         byFam[f].map(function (mid) { return mid + " " + mm[mid].name + " " + mm[mid].product + " " + mm[mid].steps.join(" "); }).join(" ");
       return !q || chText(words).toLowerCase().indexOf(q) >= 0;
     });
+    out += splitIndex();
     out += "<div class='group'><h3>Proposed mechanisms (" + esc(CHN[S.ch]) + ")</h3>";
     fams.forEach(function (f) {
       var info = F[f] || {}, ms = byFam[f], on = ms.indexOf(S.mech) >= 0;
@@ -1278,7 +1279,57 @@
   // by default what DFT showed will not work is hidden (crossed-out intermediates, the steps that make or use them, and
   // the mechanisms and routes through them); the Show all switch shows everything (Geoff, 2026-11-15)
   function hideBad() { return !S.showall; }
-  function mechOK(mid) { var m = M().mechanisms[mid]; return !hideBad() || !(m && m.fails && m.fails.length); }
+  // the mechanisms that show a concerted step split into one event at a time (splits.json, META.splits) are listed and shown
+  // even when they go through an intermediate that DFT showed does not hold: the cluster's split SCANs test exactly those
+  // (Geoff, 2026-12-20: "I dont see those individual steps")
+  var SPLITM_ = null;
+  function isSplit(mid) {
+    if (!SPLITM_) {
+      SPLITM_ = {};
+      ((META.splits || {}).splits || []).forEach(function (e) {
+        e.orders.forEach(function (o) { o.mechs.forEach(function (m) { SPLITM_[m] = 1; }); });
+      });
+    }
+    return !!(mid && SPLITM_[mid]);
+  }
+  function mechOK(mid) { var m = M().mechanisms[mid]; return !hideBad() || !(m && m.fails && m.fails.length) || isSplit(mid); }
+  function splitIndex() {            // the concerted steps split up: each order with the mechanisms that go that way
+    var SP = META.splits || {}, mm = M().mechanisms, mine = (SP.geoff || {})[S.ch] || [], q = query(), out = "";
+    (SP.splits || []).forEach(function (e) {
+      var words = e.step + " " + e.what + " " + e.orders.map(function (o) { return o.order + " " + o.mechs.join(" "); }).join(" ");
+      if (q && chText(words).toLowerCase().indexOf(q) < 0) return;
+      var rows = e.orders.map(function (o) {
+        var ms = o.mechs.filter(function (m) { return mm[m]; });
+        if (!ms.length) return "";
+        return "<div class='sorder'><span class='txt'>" + esc(chText(o.order)) + "</span><span class='sab'>" + ms.map(function (mid) {
+          var m = mm[mid], bad = m.fails && m.fails.length;
+          return "<button data-m='" + esc(mid) + "' class='" + (S.mech === mid ? "on" : "") + "' title='" + esc(mid + ": " + chText(m.name) +
+            (bad ? " (through " + m.fails.join(", ") + ": DFT showed it does not hold on its own)" : "")) + "'><b>" + esc(mid) + "</b> &rarr; " +
+            esc(m.product) + (bad ? " <span class='rfail'>&#10007; " + esc(m.fails.join(", ")) + "</span>" : "") + "</button>";
+        }).join("") + "</span></div>";
+      }).join("");
+      if (!rows) return;
+      var asked = mine.filter(function (sid) { return sid.replace(/[ab]$/, "") === e.step; });
+      out += "<div class='split'><div class='shead'><b>" + esc(e.step) + "</b> " + esc(chText(e.what)) +
+        (asked.length ? " <span class='bdg asked' title='on the list of steps Geoff asked to split (Steps_to_split_into_individual_steps.md)'>to split: " +
+          esc(asked.join(", ")) + "</span>" : "") + "</div>" + rows + "</div>";
+    });
+    return out ? "<div class='group splits'><h3>One event at a time: the concerted steps split up (" + esc(CHN[S.ch]) + ")</h3>" + out +
+      "<div class='famnote'>Each row is one order of the events; its buttons open the mechanisms that go that way. &#10007;: through an " +
+      "intermediate that DFT showed does not hold on its own; these are listed anyway, because the cluster's split SCANs test them.</div></div>" : "";
+  }
+  function splitInfo(sid, ch) {     // the step window: the orders a concerted step is split into, with their mechanisms
+    var root = sid.replace(/[ab]$/, ""), x = sid.slice(root.length), out = "";
+    ((META.splits || {}).splits || []).forEach(function (e) {
+      if (e.step !== root) return;
+      var rows = e.orders.map(function (o) {
+        var ms = o.mechs.filter(function (m) { return baseMech(m, ch) && (!x || m.slice(-1).toLowerCase() === x); });
+        return ms.length ? "<li>" + esc(chText(o.order)) + ": " + ms.map(function (m) { return "<a data-m='" + esc(m) + "'>" + esc(m) + "</a>"; }).join(", ") + "</li>" : "";
+      }).join("");
+      if (rows) out += "<p><b>One event at a time:</b></p><ul class='splitl'>" + rows + "</ul>";
+    });
+    return out;
+  }
   function firstMech() { var ks = Object.keys(M().mechanisms).sort(nat); return ks.filter(mechOK)[0] || ks[0] || null; }
   function showMech(mid) {
     var mm = baseMech(mid), ch = S.ch;
@@ -1604,7 +1655,8 @@
       rs.forEach(function (r) { r.nodes.forEach(function (n, j) { depth[n] = Math.max(depth[n] || 0, j); inP[n] = 1; }); r.edges.forEach(function (e) { eP[e] = 1; }); });
       for (it = 0; it < 60; it++) {
         var moved = false;
-        rs.forEach(function (r) { for (k = 0; k + 1 < r.nodes.length; k++) if (depth[r.nodes[k + 1]] <= depth[r.nodes[k]]) { depth[r.nodes[k + 1]] = depth[r.nodes[k]] + 1; moved = true; } });
+        // (each arrow's own direction: a route may take an arrow that mechanisms use both ways round against it, 2026-12-20)
+        rs.forEach(function (r) { r.edges.forEach(function (i) { var e = N.edges[i]; if (depth[e.to] <= depth[e.from]) { depth[e.to] = depth[e.from] + 1; moved = true; } }); });
         if (!moved) break;
       }
       var cols = {}, pos = {}, x = AX + 50;
@@ -1828,7 +1880,7 @@
   function routeList() {             // every route to P1a and to P1b: the named mechanisms first, then the other combinations
     var N = NW(), q = query(), major = META.major[S.ch], out = "", NE = S.nenergy ? netEnergies(S.ch) : null;
     ["P1a", "P1b"].forEach(function (prod) {
-      var rs = N.routes.filter(function (r) { return r.product === prod && !(hideBad() && r.fails && r.fails.length); });
+      var rs = N.routes.filter(function (r) { return r.product === prod && !(hideBad() && r.fails && r.fails.length && !isSplit(r.mech)); });
       out += "<div class='group'><h3>Routes to " + esc(prod) + " (" + esc(META.iso[prod] || "") + ")" +
         (prod === major ? " <span class='bdg obs'>observed major</span>" : "") + "</h3>";
       var others = 0, shut = false;
@@ -1873,6 +1925,7 @@
     $("#netclear").hidden = !r;
   }
   function pickRoute(id) {
+    if (id && net.route !== id && routeOf(id) && hideBad() && (routeOf(id).fails || []).length) setShowAll(true);   // (a split route)
     net.route = id && net.route !== id && routeOf(id) ? id : null;
     routeList(); highlight();
   }
