@@ -4,8 +4,9 @@
  "review": {
   "O|S1": {
    "by": "geoffreyweal",
+   "dec": "Barrierless",
    "scan": true,
-   "t": "2026-12-05T22:59:28.327Z",
+   "t": "2026-12-28T05:25:49.000Z",
    "ts": true,
    "tsat": 24
   },
@@ -25,8 +26,9 @@
   },
   "O|S4b": {
    "by": "geoffreyweal",
+   "dec": "Are you able to run the scan again from 3.2 A to a short distance. but this is probably barrierless",
    "scan": true,
-   "t": "2026-12-05T23:21:37.424Z",
+   "t": "2026-12-28T05:25:49.000Z",
    "ts": true
   },
   "O|S5a": {
@@ -61,14 +63,16 @@
   },
   "O|S7a": {
    "by": "geoffreyweal",
+   "dec": "So I would like to try NEB, but note that some of the atoms change ordering in the reactant and product. can you look into this and remake the NEBs. Same for S7b, S38a, and S38b",
    "scan": true,
-   "t": "2026-12-05T23:16:44.477Z",
+   "t": "2026-12-28T05:25:49.000Z",
    "ts": true
   },
   "O|S7b": {
    "by": "geoffreyweal",
+   "dec": "(written under S7a) So I would like to try NEB, but note that some of the atoms change ordering in the reactant and product. can you look into this and remake the NEBs. Same for S7b, S38a, and S38b",
    "scan": true,
-   "t": "2026-12-05T23:16:52.095Z",
+   "t": "2026-12-28T05:25:49.000Z",
    "ts": true
   },
   "O|S10": {
@@ -313,14 +317,16 @@
   },
   "O|S38a": {
    "by": "geoffreyweal",
+   "dec": "(written under S7a) So I would like to try NEB, but note that some of the atoms change ordering in the reactant and product. can you look into this and remake the NEBs. Same for S7b, S38a, and S38b",
    "scan": true,
-   "t": "2026-12-05T23:07:44.864Z",
+   "t": "2026-12-28T05:25:49.000Z",
    "ts": true
   },
   "O|S38b": {
    "by": "geoffreyweal",
+   "dec": "(written under S7a) So I would like to try NEB, but note that some of the atoms change ordering in the reactant and product. can you look into this and remake the NEBs. Same for S7b, S38a, and S38b",
    "scan": true,
-   "t": "2026-12-05T23:10:25.598Z",
+   "t": "2026-12-28T05:25:49.000Z",
    "ts": true
   },
   "S|S1": {
@@ -330,8 +336,9 @@
   },
   "S|S2a": {
    "by": "geoffreyweal",
+   "dec": "Can you also relook at the NEBs which would be good to look at, but note that the ordering or atoms seems to change. potentially make this again for me to look at for the NEB.",
    "scan": true,
-   "t": "2026-11-20T14:56:05.626Z"
+   "t": "2026-12-28T05:25:49.000Z"
   },
   "S|S3a": {
    "by": "geoffreyweal",
@@ -360,7 +367,8 @@
   },
   "S|S7a": {
    "by": "geoffreyweal",
-   "t": "2026-11-20T18:48:24.731Z",
+   "dec": "do the NEB again, but with 125 images",
+   "t": "2026-12-28T05:25:49.000Z",
    "tsp": true
   },
   "S|S7b": {
@@ -599,7 +607,8 @@
   },
   "S|S38b": {
    "by": "geoffreyweal",
-   "t": "2026-11-20T18:45:29.698Z",
+   "dec": "continue the TS, but also do an NEB with 125 images",
+   "t": "2026-12-28T05:25:49.000Z",
    "tsp": true
   }
  },
