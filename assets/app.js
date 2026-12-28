@@ -8,7 +8,7 @@
   var $ = function (s, el) { return (el || document).querySelector(s); };
   var $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
   var CHN = { O: "urea", S: "thiourea" };
-  var TABS = ["mech", "net", "species", "steps", "about"];
+  var TABS = ["mech", "net", "dec", "species", "steps", "about"];
   var NODRAW = "No drawing for this step yet: rebuild the website (make_website.py) to draw it.";
 
   (function prefs() {                    // per-viewer conveniences only
@@ -402,7 +402,7 @@
     var rev = dir === "rev" && !!st.rev;          // the step as a mechanism uses it backwards: drawn and played that way
     dir = rev ? "rev" : "fwd";
     var body = makeWin(sid + (rev ? " (backwards)" : ""), (rev ? "reverse of: " : "") + chText(st.name) + "  (" + CHN[ch] + ")", 900);
-    body.innerHTML = "<div class='tabs'><button data-p='d' class='on'>Diagram</button><button data-p='p'>3D: TS guess and path</button>" +
+    body.innerHTML = "<div class='tabs'><button data-p='d' class='on'>Diagram</button><button data-p='x'>Decisions</button><button data-p='p'>3D: TS guess and path</button>" +
       "<button data-p='n'>3D: NEB start</button><button data-p='s'>3D: SCAN</button>" +
       (st.scanres ? "<button data-p='r'>SCAN result</button>" : "") +
       (st.nebres ? "<button data-p='e'>NEB result</button>" : "") +
@@ -434,6 +434,7 @@
         "<input type='range' min='0' max='1' value='0' aria-label='Optimisation cycle'><span class='fr'></span><button data-a='ts'>Last cycle</button>" +
         "<button data-a='labels'>Key atoms</button><a download>TS search cycles .xyz (ase gui)</a></div><div class='scanchart otsconv'></div>" +
         "<div class='info note otsinfo'></div></div>" : "") +
+      "<div class='pane' data-p='x'>" + decBox(ch, sid, true) + "</div>" +
       (st.dft.length ? "<div class='pane' data-p='q'><div class='v3d'></div><div class='tools'><input type='range' min='0' value='0'><span class='fr'></span></div></div>" : "") +
       "<div class='pane' data-p='i'><div class='info'></div></div>";
     var tabs = $(".tabs", body);
@@ -586,6 +587,10 @@
         var at = function (k) { return back ? n - 1 - k : k; };
         var mark = typeof opts.mark === "number" ? opts.mark : tsFrame;
         var slider = $("input[type=range]", pane), lab = $(".fr", pane), timer = null, labels = !!pane.ppLabels;
+        if (!$("button[data-a=prev]", pane)) {      // one image back / on (Geoff, 2026-12-28: "arrows so I can click a button to change images")
+          slider.insertAdjacentHTML("beforebegin", "<button data-a='prev' title='previous image (left arrow key)' aria-label='previous image'>&#9664;</button>");
+          slider.insertAdjacentHTML("afterend", "<button data-a='next' title='next image (right arrow key)' aria-label='next image'>&#9654;&#xFE0E;</button>");
+        }
         var k = before !== null ? Math.round(before * (n - 1)) : at(tsFrame === null ? 0 : tsFrame);
         var ka = keyAtoms((xyzOf(st.start, ch) || "").split(/\r?\n/)[1]), d = Array.isArray(P.d) ? P.d : [];
         slider.max = n - 1;
@@ -615,6 +620,7 @@
           var a = e.target.dataset.a;
           if (a === "ts" && tsFrame !== null) { k = at(tsFrame); draw(); }
           if (a === "labels") { labels = pane.ppLabels = !labels; draw(); }
+          if (a === "prev" || a === "next") { pane.ppStop(); k = Math.max(0, Math.min(n - 1, k + (a === "next" ? 1 : -1))); draw(); }
           if (a === "play") {
             if (timer) { clearInterval(timer); timer = null; e.target.innerHTML = "&#9654; Play"; return; }
             e.target.innerHTML = "&#10073;&#10073; Pause";
@@ -624,7 +630,8 @@
         tools.addEventListener("click", tools.ppClick);
         pane.ppStop = function () { if (timer) { clearInterval(timer); timer = null; } if (play) play.innerHTML = "&#9654; Play"; };
         pane.ppAt = function () { return n > 1 ? k / (n - 1) : 0; };
-        pane.ppGo = function (j) { k = at(j); draw(); };        // show image j (e.g. a point clicked on a curve)
+        pane.ppGo = function (j) { k = at(j); draw(); };
+        pane.ppStep = function (d) { pane.ppStop(); k = Math.max(0, Math.min(n - 1, k + d)); draw(); };        // show image j (e.g. a point clicked on a curve)
         return v;
     }
     /* the SCAN option: what a SCAN of the step would start from (built from the DFT structures as mechflow builds it),
@@ -789,7 +796,11 @@
              optimised, urea S31b): ORCA starts from it (mechflow neb.path, Restart_ALLXYZFile) instead of making its own */
           var given = st.nebfrom === "cluster" || st.nebfrom === "scan";
           $(".nebinfo", pane).innerHTML = "<p>The starting path of an NEB-CI" + (rev ? " (played backwards)" : "") + ": " +
-            (st.nebfrom === "cluster" ? "built between the two ends the cluster optimised (as they came out; the right end renumbered and turned " +
+            (st.nebfrom === "cluster" && st.nebends === "dft" ? "built between the DFT minima of the two sides (Step 1 structures, as make_neb places them), " +
+             "with the right end renumbered (the same structure, other atom numbers) so that both ends number every centre's atoms the same way " +
+             "round, and turned onto the left one (see <i>Right end</i>); then " + (st.nebinterp === "idpp" ? "ASE IDPP between them" :
+             "a path in internal coordinates") + "; <span class='nebn'>" + n + "</span> images between the ends" :
+             st.nebfrom === "cluster" ? "built between the two ends the cluster optimised (as they came out; the right end renumbered and turned " +
              "onto the left one where needed, see <i>Right end</i>), in internal coordinates: each molecule's bond lengths, angles and dihedrals " +
              "go from one end to the other, the molecules move as wholes round the reaction, and a proton that changes molecule crosses in the " +
              "middle of the path; <span class='nebn'>" + n + "</span> images between the ends" :
@@ -2544,7 +2555,74 @@
     return [r.neb ? "its NEB start" : "", r.scan ? "its SCAN start" : "", r.tsp ? "its TS-guess path for the NEB" : ""]
       .filter(Boolean).join(", ") + (r.img && !r.scan ? " (" + r.img + " images)" : "");
   }
+  /* Decisions (Geoff, 2026-12-28: "a decisions tab for me to write my thoughts"): free text per step and chalcogen,
+     kept with the Step 2 review (field dec in review.json: saved to the repository when signed in, else in this browser);
+     in each step window (after Diagram) and, for every step, in the Decisions tab */
+  function decBox(ch, sid, big) {
+    var r = rv(ch, sid);
+    return "<div class='decbox' data-ch='" + ch + "' data-sid='" + esc(sid) + "'><textarea class='rdec' rows='" + (big ? 8 : 2) +
+      "' maxlength='4000' aria-label='your decision on " + esc(sid) + "' placeholder='your thoughts and decision on " + esc(sid) +
+      " (" + (ch === "O" ? "urea" : "thiourea") + ")'>" + esc(r.dec || "") + "</textarea><span class='rvwho'>" + esc(r.dec ? rvWho(r) : "") + "</span></div>";
+  }
+  document.addEventListener("input", function (e) {
+    var t = e.target;
+    if (!t.classList || !t.classList.contains("rdec")) return;
+    var b = t.closest(".decbox");
+    setRv(b.dataset.ch, b.dataset.sid, "dec", t.value);
+    $$(".decbox").forEach(function (o) {      // the same step's other boxes follow
+      if (o !== b && o.dataset.ch === b.dataset.ch && o.dataset.sid === b.dataset.sid) $(".rdec", o).value = t.value;
+    });
+  });
+  function decSync() {                         // after a change here, in another tab or from the repository
+    $$(".decbox").forEach(function (b) {
+      var r = rv(b.dataset.ch, b.dataset.sid), t = $(".rdec", b);
+      if (t !== document.activeElement && t.value.trim() !== (r.dec || "")) t.value = r.dec || "";
+      $(".rvwho", b).textContent = r.dec ? rvWho(r) : "";
+    });
+  }
+  function decTab() {
+    var el = $("#decisions");
+    if (!el) return;
+    if (el.contains(document.activeElement) && el.dataset.ch === S.ch) { decSync(); return; }   // never redraw under the typing
+    el.dataset.ch = S.ch;
+    var st = M().steps, only = !!S.deconly;
+    var ids = Object.keys(st).filter(function (s) { return !st[s].drawnonly; }).sort(nat);
+    var withDec = ids.filter(function (s) { return rv(S.ch, s).dec; });
+    var shown = only ? withDec : ids;
+    el.innerHTML = "<p class='note'>Your thoughts and decisions on each step of the " + (S.ch === "O" ? "urea" : "thiourea") +
+      " (the same text as the Decisions tab of the step's window). " + (Rv.shared ? "Saved to the repository as you type when you are signed in; otherwise kept in this browser until you sign in." : "Kept in this browser.") +
+      " " + withDec.length + " of " + ids.length + " steps have one. <label><input type='checkbox' class='deconly'" + (only ? " checked" : "") + "> only steps with a decision</label></p>" +
+      "<table class='dectable'><thead><tr><th>step</th><th>what it is</th><th>cluster</th><th>decision</th></tr></thead><tbody>" +
+      shown.map(function (s) {
+        var c = st[s].cl ? st[s].cl.filter(Boolean).join(": ") : "";
+        return "<tr><td><a href='#' data-open='" + esc(s) + "'>" + esc(s) + "</a></td><td class='decname'>" + esc(st[s].name) + "</td><td class='decname'>" + esc(c) +
+          "</td><td>" + decBox(S.ch, s, false) + "</td></tr>";
+      }).join("") + "</tbody></table>";
+  }
+  document.addEventListener("change", function (e) {
+    if (e.target.classList && e.target.classList.contains("deconly")) { S.deconly = e.target.checked; $("#decisions").dataset.ch = ""; decTab(); }
+  });
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("#decisions a[data-open]");
+    if (a) {
+      e.preventDefault(); openStep(a.dataset.open);
+      var bs = document.querySelectorAll(".win .tabs button[data-p='x']");
+      if (bs.length) bs[bs.length - 1].click();
+    }
+  });
+  /* the left / right arrow keys step the path shown in the front window's open tab (not while typing) */
+  document.addEventListener("keydown", function (e) {
+    if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.altKey || e.ctrlKey || e.metaKey) return;
+    var a = document.activeElement;
+    if (a && (/^(TEXTAREA|SELECT)$/.test(a.tagName) || (a.tagName === "INPUT" && a.type !== "range" && a.type !== "checkbox"))) return;
+    var w = $$(".win").sort(function (x, y) { return (+x.style.zIndex || 0) - (+y.style.zIndex || 0); }).pop(), pane = w && $(".pane.on", w);
+    if (!pane) return;
+    if (pane.ppStep) { e.preventDefault(); pane.ppStep(e.key === "ArrowRight" ? 1 : -1); return; }
+    var s = $("input[type=range]", pane);         // the 3D: DFT tab has its own slider
+    if (s) { e.preventDefault(); s.value = Math.max(+s.min || 0, Math.min(+s.max, +s.value + (e.key === "ArrowRight" ? 1 : -1))); s.dispatchEvent(new Event("input")); }
+  });
   function tables() {
+    decTab();
     var q = query(), sp = M().species, rows = [];
     Object.keys(sp).forEach(function (s) {
       var t = (s + " " + sp[s].name + " " + sp[s].formula).toLowerCase();

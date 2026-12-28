@@ -11,7 +11,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Hydantoin Proposed Mechanisms</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="assets/style.css?v=20261228150647">
+<link rel="stylesheet" href="assets/style.css?v=20261228185746">
 </head>
 <body>
 <header>
@@ -26,7 +26,7 @@
       <button data-ch="O" class="on">Urea (O)</button><button data-ch="S">Thiourea (S)</button>
     </div>
     <nav class="seg" id="tabs" role="tablist">
-      <button data-tab="mech" class="on">Mechanisms</button><button data-tab="net">Network</button><button data-tab="species">Species</button><button data-tab="steps">Steps</button><button data-tab="about">About</button>
+      <button data-tab="mech" class="on">Mechanisms</button><button data-tab="net">Network</button><button data-tab="dec">Decisions</button><button data-tab="species">Species</button><button data-tab="steps">Steps</button><button data-tab="about">About</button>
     </nav>
     <input id="q" type="search" placeholder="Find M2B, I7b, S7b, M10A, acyliminium &hellip;" aria-label="Search">
     <label class="tickmode" title="What a tick means, in the step windows, the Steps table and the network: the Step 2 start you are happy with (the SCAN or NEB start), or that you are happy for the TS search (OptTS) to start from the step's SCAN or NEB result (the maximum, or a point you choose in its SCAN result tab)">Ticks: <select id="tickmode" aria-label="What a tick means"><option value="step2">Step 2 start (SCAN / NEB)</option><option value="ts">TS search from the SCAN / NEB</option></select></label>
@@ -63,21 +63,22 @@
       <div id="netlegend" class="legend"></div>
     </div>
   </section>
+  <section id="tab-dec" class="tab"><div id="decisions" class="decisions"></div></section>
   <section id="tab-species" class="tab"><div class="tablewrap"><table id="sptable"></table></div></section>
   <section id="tab-steps" class="tab"><div id="review" class="reviewbar"></div><div class="tablewrap"><table id="sttable"></table></div></section>
   <section id="tab-about" class="tab"><div class="about" id="about"></div></section>
 </main>
 <div id="windows"></div>
-<script src="assets/3Dmol-min.js?v=20261228150647"></script>
-<script src="assets/boot.js?v=20261228150647"></script>
-<script src="data/meta.js?v=20261228150647"></script>
-<script src="data/xyz_O.js?v=20261228150647"></script>
-<script src="data/xyz_S.js?v=20261228150647"></script>
-<script src="data/network_O.js?v=20261228150647"></script>
-<script src="data/network_S.js?v=20261228150647"></script>
-<script src="data/energy.js?v=20261228150647"></script>
-<script src="assets/config.js?v=20261228150647"></script>
-<script src="assets/review.js?v=20261228150647"></script>
-<script src="assets/app.js?v=20261228150647"></script>
+<script src="assets/3Dmol-min.js?v=20261228185746"></script>
+<script src="assets/boot.js?v=20261228185746"></script>
+<script src="data/meta.js?v=20261228185746"></script>
+<script src="data/xyz_O.js?v=20261228185746"></script>
+<script src="data/xyz_S.js?v=20261228185746"></script>
+<script src="data/network_O.js?v=20261228185746"></script>
+<script src="data/network_S.js?v=20261228185746"></script>
+<script src="data/energy.js?v=20261228185746"></script>
+<script src="assets/config.js?v=20261228185746"></script>
+<script src="assets/review.js?v=20261228185746"></script>
+<script src="assets/app.js?v=20261228185746"></script>
 </body>
 </html>

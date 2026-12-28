@@ -33,11 +33,11 @@
   var LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/, KEY = /^[OS]\|S\d{1,3}[ab]?$/;
   var TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,6})?)?Z$/;
   var TOKEN = /^[A-Za-z0-9_]{20,255}$/, CODE = /^[A-Za-z0-9_-]{8,128}$/, CLIENT_ID = /^[A-Za-z0-9._-]{8,64}$/;
-  var FLAGS = ["neb", "scan", "tsp"], NOTE_MAX = 300, MAX_ENTRIES = 2000, IMG_MIN = 3, IMG_MAX = 200;
+  var FLAGS = ["neb", "scan", "tsp"], NOTE_MAX = 300, DEC_MAX = 4000, MAX_ENTRIES = 2000, IMG_MIN = 3, IMG_MAX = 200;
   function img(x) { return typeof x === "number" && x % 1 === 0 && x >= IMG_MIN && x <= IMG_MAX ? x : 0; }
   function whole(x, hi) { return typeof x === "number" && x % 1 === 0 && x >= 1 && x <= hi ? x : 0; }
   var TSAT_MAX = 999, PART_MAX = 20;
-  var FIELDS = FLAGS.concat(["note", "img", "ts", "tsat", "tspart", "tsfrom", "tsneb", "tsnebn"]);   // every field but by and t
+  var FIELDS = FLAGS.concat(["note", "dec", "img", "ts", "tsat", "tspart", "tsfrom", "tsneb", "tsnebn"]);   // every field but by and t
   var DEBOUNCE = 1500, RETRIES = 4, TOKEN_LIFE = 8 * 3600, SIGNIN_WAIT = 15 * 60 * 1000;
   var EXPIRED = "sign-in expired, sign in again";
   var ABOUT = "The Step 2 review of the Hydantoin Proposed Mechanisms website, written by the site when a signed-in " +
@@ -46,7 +46,7 @@
     "from the step's SCAN or NEB result (tsat = from that image, tspart = of that part of a resumed SCAN; no tsat: mechflow's " +
     "maximum or climbing image; tsfrom = \"neb\" when from its NEB result, else from its SCAN result), tsneb = instead retry " +
     "with an NEB starting from the step's SCAN (tsnebn images between its first and last point; none: 50; a TS tick from that " +
-    "NEB's result keeps it), note, by = GitHub login, t = when. The newest change of an entry " +
+    "NEB's result keeps it), note, dec = the decision written in the step's Decisions tab, by = GitHub login, t = when. The newest change of an entry " +
     "wins; an entry with nothing ticked and no note is one whose ticks were taken off.";
   var FILE = location.protocol === "file:";
   /* In a frame (another site showing this page): no sign-in and no stored token, so that a framing page cannot trick
@@ -155,6 +155,9 @@
   function text(x, n) {
     return typeof x === "string" ? x.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u2028\u2029]/g, "").trim().slice(0, n) : "";
   }
+  function dtext(x) {               // a decision: several lines kept
+    return typeof x === "string" ? x.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u2028\u2029]/g, "").trim().slice(0, DEC_MAX) : "";
+  }
   function time(x) { return typeof x === "string" && TIME.test(x) ? x : ""; }
   function cleanEntry(e, by) {     // by: keep the GitHub login (entries read from the repository)
     e = own(e);
@@ -162,6 +165,8 @@
     FLAGS.forEach(function (f) { if (e[f] === true) r[f] = true; });
     var n = text(e.note, NOTE_MAX);
     if (n) r.note = n;
+    var dc = dtext(e.dec);
+    if (dc) r.dec = dc;
     if (img(e.img)) r.img = e.img;
     if (e.ts === true) r.ts = true;
     if (whole(e.tsat, TSAT_MAX)) r.tsat = e.tsat;
@@ -179,7 +184,7 @@
     Object.keys(m).forEach(function (k) { if (KEY.test(k) && n++ < MAX_ENTRIES) out[k] = cleanEntry(m[k], by); });
     return out;
   }
-  function blank(e) { return !e || (!e.neb && !e.scan && !e.tsp && !e.note && !e.img && !e.ts && !e.tsat && !e.tspart && !e.tsfrom && !e.tsneb && !e.tsnebn); }
+  function blank(e) { return !e || (!e.neb && !e.scan && !e.tsp && !e.note && !e.dec && !e.img && !e.ts && !e.tsat && !e.tspart && !e.tsfrom && !e.tsneb && !e.tsnebn); }
   function parseDoc(t) {
     if (!String(t).trim()) return {};               // an empty file: nothing yet
     var j, err;
@@ -200,7 +205,7 @@
     var rev = {};
     Object.keys(map).sort(nat).forEach(function (k) {
       var e = map[k], o = {};
-      ["by", "img", "neb", "note", "scan", "t", "ts", "tsat", "tsfrom", "tsneb", "tsnebn", "tsp", "tspart"].forEach(function (f) { if (e[f]) o[f] = e[f]; });
+      ["by", "dec", "img", "neb", "note", "scan", "t", "ts", "tsat", "tsfrom", "tsneb", "tsnebn", "tsp", "tspart"].forEach(function (f) { if (e[f]) o[f] = e[f]; });
       rev[k] = o;
     });
     return JSON.stringify({ about: ABOUT, format: FORMAT, review: rev, version: 1 }, null, 1) + "\n";
@@ -272,10 +277,11 @@
   }
   function set(ch, sid, f, v) {
     var k = ch + "|" + sid;
-    if (!KEY.test(k) || (FLAGS.indexOf(f) < 0 && f !== "note" && f !== "img")) return false;
+    if (!KEY.test(k) || (FLAGS.indexOf(f) < 0 && f !== "note" && f !== "dec" && f !== "img")) return false;
     var p = pick(k), e = {}, m = clone(localMap());
     if (p) FIELDS.forEach(function (x) { if (p.e[x]) e[x] = p.e[x]; });
     if (f === "note") { var n = text(v, NOTE_MAX); if (n) e.note = n; else delete e.note; }
+    else if (f === "dec") { var dc = dtext(v); if (dc) e.dec = dc; else delete e.dec; }      // the Decisions tab
     else if (f === "img") { if (img(v)) e.img = v; else delete e.img; }      // the NEB's images (0 / null: the project's)
     else if (v) {                    // one Step 2 choice per step: ticking one takes the other two off
       FLAGS.forEach(function (x) { delete e[x]; });
@@ -503,7 +509,7 @@
       var extra = (e.img ? " + " + e.img + " images" : "") + (e.ts ? " + TS from " + (e.tsfrom === "neb" ? (e.tsat ? "NEB image " + e.tsat : "the climbing image") :
           e.tsat ? "image " + e.tsat + (e.tspart ? " of part " + e.tspart : "") : "the maximum") : "") +
         (e.tsneb ? " + NEB from the SCAN (" + (e.tsnebn || 50) + " images)" : "") +
-        (e.note ? " + note" : "");
+        (e.note ? " + note" : "") + (e.dec ? " + decision" : "");
       return q[0] + " " + q[1] + " " + (what ? what + extra : extra ? extra.slice(3) : "cleared");
     });
     var out = "Step 2 review by @" + login + ": ";

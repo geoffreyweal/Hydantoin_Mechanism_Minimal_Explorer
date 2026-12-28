@@ -1,5 +1,5 @@
 44
-S38a left end 0/0 (NEB start from DFT ends; ASE IDPP)
+S38a left end 0/0 (NEB start between the ends the cluster optimised, in internal coordinates)
 C     -1.954862     0.250342    -0.814198
 C     -1.806921    -1.265734    -1.120935
 O     -1.799692     1.008378    -2.023994
