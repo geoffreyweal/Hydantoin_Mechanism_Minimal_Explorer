@@ -1132,6 +1132,9 @@
         var stateFn = {
           converged: function () { return "<b>Converged</b> (NEB-CI, " + iters + " iterations; " + (D.nimages || n - 2) + " images " + how + "): the climbing image is image " + D.ci + ", " +
             (hasPath ? kj(D.e[D.ci]) : "?") + " kJ/mol above the left end" + (hasPath ? "; the right end is at " + kj(D.e[last]) + " kJ/mol" : "") + "."; },
+          uphill: function () { return "<b>Converged without a barrier</b> (NEB-CI, " + iters + " iterations; " + (D.nimages || n - 2) + " images " + how + "): " +
+            "no image between the ends is a maximum, so there is no climbing image" + (hasPath ? "; the right end is at " + kj(D.e[last]) + " kJ/mol above the left end, " +
+            "and the highest image between the ends is image " + D.hei + ", " + kj(D.e[D.hei]) + " kJ/mol" : "") + ". The path only goes " + (hasPath && D.e[last] < 0 ? "down" : "up") + "."; },
           running: function () { return "<b>Still running</b> on the cluster when this was copied: iteration " + iters + " (" + (D.nimages || n - 2) + " images " + how + "); " +
             (ciOn !== null ? "the climbing image (image " + D.ci + ") has been on since iteration " + ciOn : "the climbing image is not on yet (it switches on once max|Fp| < " + (thr["switch"] || 0.02) + ")") +
             (hasPath ? "; highest image now: " + D.hei + ", " + kj(D.e[D.hei]) + " kJ/mol" : "") + "."; },
