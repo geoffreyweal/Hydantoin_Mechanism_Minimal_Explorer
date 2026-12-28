@@ -406,6 +406,7 @@
       "<button data-p='n'>3D: NEB start</button><button data-p='s'>3D: SCAN</button>" +
       (st.scanres ? "<button data-p='r'>SCAN result</button>" : "") +
       (st.nebres ? "<button data-p='e'>NEB result</button>" : "") +
+      (st.otsres ? "<button data-p='o'>TS search</button>" : "") +
       (st.dft.length ? "<button data-p='q'>3D: DFT</button>" : "") + "<button data-p='i'>Details</button></div>" +
       "<div class='pane on' data-p='d'><div class='seg evswitch' role='group' aria-label='Step or energy diagram' hidden><button data-ev='0'>Step</button>" +
       "<button data-ev='1'>Energy</button></div> <div class='seg tsswitch' role='group' aria-label='TS picture' hidden><button data-ts='2d'>2D</button>" +
@@ -428,6 +429,11 @@
         "<input type='range' min='0' max='1' value='0' aria-label='NEB image'><span class='fr'></span><button data-a='ts'>Highest image</button>" +
         "<button data-a='labels'>Key atoms</button><a download>NEB path .xyz (ase gui)</a></div><div class='scanchart nebconv'></div>" +
         "<div class='info note nebresinfo'></div></div>" : "") +
+      (st.otsres ? "<div class='pane' data-p='o'><div class='seg otsruns' role='group' aria-label='Which run of the TS search'></div><div class='otsstate'></div>" +
+        "<div class='scanchart otschart'></div><div class='v3d'></div><div class='tools'><button data-a='play'>&#9654; Play</button>" +
+        "<input type='range' min='0' max='1' value='0' aria-label='Optimisation cycle'><span class='fr'></span><button data-a='ts'>Last cycle</button>" +
+        "<button data-a='labels'>Key atoms</button><a download>TS search cycles .xyz (ase gui)</a></div><div class='scanchart otsconv'></div>" +
+        "<div class='info note otsinfo'></div></div>" : "") +
       (st.dft.length ? "<div class='pane' data-p='q'><div class='v3d'></div><div class='tools'><input type='range' min='0' value='0'><span class='fr'></span></div></div>" : "") +
       "<div class='pane' data-p='i'><div class='info'></div></div>";
     var tabs = $(".tabs", body);
@@ -437,6 +443,7 @@
       $$(".pane", body).forEach(function (b) { b.classList.toggle("on", b.dataset.p === p); });
       if (p === "p") showPath(); if (p === "n") showNEB(); if (p === "s") showSCAN(); if (p === "q") showDFT(); if (p === "r") showScanRes();
       if (p === "e") showNebRes();
+      if (p === "o") showOtsRes();
     });
     // the TS above the arrow: the 2D sketch (.ts2d) or the 3D TS guess (.ts3d), when the drawing has both
     var dBox = $(".pane[data-p=d] .svgbox", body), sw = $(".pane[data-p=d] .tsswitch", body);
@@ -984,6 +991,122 @@
        page based on the data in mahuika"): the path as it was copied, the energy along it, how it converged; each end
        before and after its optimisation; the TS tick (Ticks: the TS search) from the climbing image or another image */
     var er_ = false;
+    /* the TS searches of the step on the cluster (Geoff, 2026-12-28: "see ... where TS calculations got to"): each run,
+       cycle by cycle (energy, the bond followed, the convergence against ORCA's tolerances, the eigenvalue of the mode
+       followed), the imaginary frequencies of each Hessian, and the geometry of each cycle */
+    var otsDone = false;
+    function showOtsRes() {
+      if (otsDone) return;
+      otsDone = true;
+      var pane = $(".pane[data-p=o]", body);
+      load("otsres", ch, sid).then(function (D) {
+        var runs = D.runs || [], cur = typeof D.main === "number" ? D.main : runs.length - 1, k = 0;
+        var seg = $(".otsruns", pane);
+        var kj = function (x) { return typeof x !== "number" ? "?" : (x >= 0 ? "+" : "") + x.toFixed(1); };
+        var e3 = function (x) { return typeof x !== "number" ? "?" : x < 0.001 ? x.toExponential(1) : x.toFixed(4); };
+        var freqs = function (L) { return !L || !L.length ? "none" : L.map(function (f) { return f.toFixed(0) + " cm⁻¹"; }).join(", "); };
+        function chart(xs, series, o) {
+          /* one panel: cycles along x; series [{y: [...], cls, name}], o: {log, thr, ylab, marks (cycles with a Hessian)} */
+          var W = 680, H = o.h || 170, L = 64, Rm = 18, T = 14, B = 40, s = [];
+          var all = [];
+          series.forEach(function (S) { S.y.forEach(function (v) { if (typeof v === "number" && (!o.log || v > 0)) all.push(o.log ? Math.log10(v) : v); }); });
+          if (typeof o.thr === "number") all.push(o.log ? Math.log10(o.thr) : o.thr);
+          if (o.zero) all.push(0);
+          if (!all.length) return "";
+          var x0 = xs[0], x1 = xs[xs.length - 1] === x0 ? x0 + 1 : xs[xs.length - 1], y0 = Math.min.apply(null, all), y1 = Math.max.apply(null, all);
+          var py = (y1 - y0) * 0.08 || 0.5; y0 -= py; y1 += py;
+          var X = function (v) { return L + (v - x0) / (x1 - x0) * (W - L - Rm); };
+          var Y = function (v) { var u = o.log ? Math.log10(v) : v; return H - B - (u - y0) / (y1 - y0) * (H - T - B); };
+          var f1 = function (v) { return v.toFixed(1); };
+          s.push("<svg viewBox='0 0 " + W + " " + H + "' role='img' aria-label='" + esc(o.ylab) + "'>");
+          var xt = niceTicks(x0, x1, 8);
+          xt.ticks.forEach(function (tk) { s.push("<line class='sgrid' y1='" + T + "' y2='" + (H - B) + "' x1='" + f1(X(tk)) + "' x2='" + f1(X(tk)) + "'/><text class='sax' y='" + (H - B + 15) + "' x='" + f1(X(tk)) + "' text-anchor='middle'>" + tk + "</text>"); });
+          if (o.log) {
+            for (var e = Math.ceil(y0); e <= Math.floor(y1); e++) s.push("<line class='sgrid' x1='" + L + "' x2='" + (W - Rm) + "' y1='" + f1(Y(Math.pow(10, e))) + "' y2='" + f1(Y(Math.pow(10, e))) + "'/><text class='sax' x='" + (L - 6) + "' y='" + f1(Y(Math.pow(10, e)) + 4) + "' text-anchor='end'>1e" + e + "</text>");
+          } else {
+            var yt = niceTicks(y0, y1, 4), yd = yt.step < 0.01 ? 3 : yt.step < 0.1 ? 2 : yt.step < 1 ? 1 : 0;
+            yt.ticks.forEach(function (tk) { s.push("<line class='sgrid' x1='" + L + "' x2='" + (W - Rm) + "' y1='" + f1(Y(tk)) + "' y2='" + f1(Y(tk)) + "'/><text class='sax' x='" + (L - 6) + "' y='" + f1(Y(tk) + 4) + "' text-anchor='end'>" + tk.toFixed(yd) + "</text>"); });
+          }
+          if (o.zero) s.push("<line class='szero' x1='" + L + "' x2='" + (W - Rm) + "' y1='" + f1(Y(0)) + "' y2='" + f1(Y(0)) + "'/>");
+          s.push("<rect class='sframe' x='" + L + "' y='" + T + "' width='" + (W - L - Rm) + "' height='" + (H - T - B) + "'/>");
+          (o.marks || []).forEach(function (m) { s.push("<line class='sjump otshess' x1='" + f1(X(m[0])) + "' x2='" + f1(X(m[0])) + "' y1='" + T + "' y2='" + (H - B) + "'><title>Hessian at cycle " + m[0] + ": imaginary " + esc(freqs(m[1])) + "</title></line>"); });
+          if (typeof o.thr === "number") s.push("<line class='sthr' x1='" + L + "' x2='" + (W - Rm) + "' y1='" + f1(Y(o.thr)) + "' y2='" + f1(Y(o.thr)) + "'><title>ORCA's tolerance: " + o.thr + "</title></line>");
+          series.forEach(function (S) {
+            var pts = [];
+            xs.forEach(function (x, i) { var v = S.y[i]; if (typeof v === "number" && (!o.log || v > 0)) pts.push(f1(X(x)) + "," + f1(Y(v))); });
+            s.push("<polyline class='sline " + (S.cls || "") + "' points='" + pts.join(" ") + "'><title>" + esc(S.name) + "</title></polyline>");
+          });
+          xs.forEach(function (x, i) { var v = series[0].y[i]; if (typeof v === "number" && (!o.log || v > 0)) s.push("<circle class='spt' data-k='" + i + "' cx='" + f1(X(x)) + "' cy='" + f1(Y(v)) + "' r='2.6'><title>cycle " + x + ": " + esc(o.fmt ? o.fmt(v) : String(v)) + "</title></circle>"); });
+          s.push("<circle class='scur' cx='-99' cy='-99' r='6'/>");
+          s.push("<text class='slab' x='" + ((L + W - Rm) / 2) + "' y='" + (H - 6) + "' text-anchor='middle'>optimisation cycle</text>");
+          s.push("<text class='slab' transform='translate(14 " + ((T + H - B) / 2) + ") rotate(-90)' text-anchor='middle'>" + esc(o.ylab) + "</text></svg>");
+          return "<div class='otspanel' data-x='" + x0 + "," + x1 + "," + L + "," + (W - Rm) + "'>" + s.join("") + "</div>";
+        }
+        function signs(R) {
+          var rows = R.rows, n = rows.length, last = rows[n - 1], out = [];
+          var lastH = R.hess.length ? R.hess[R.hess.length - 1] : null;
+          if (R.converged) out.push("Converged. Its frequencies afterwards: imaginary " + freqs(R.final) + (R.final && R.final.length === 1 ? " (one: as a TS should)" : R.final ? "" : " (not yet calculated when this was copied)") + ".");
+          if (lastH) out.push("Imaginary frequencies at its last Hessian (cycle " + lastH[0] + "): " + (lastH[1].length === 1 ? freqs(lastH[1]) + " - one, as a TS search wants." : lastH[1].length ? freqs(lastH[1]) + " - more than one." : "none: it has lost the TS mode."));
+          var ev = rows.slice(-10).map(function (r) { return r[7]; }).filter(function (x) { return typeof x === "number"; });
+          if (ev.length) out.push("The mode it follows had a negative eigenvalue (a maximum along it) in " + ev.filter(function (x) { return x < 0; }).length + " of its last " + ev.length + " cycles (last: " + ev[ev.length - 1].toFixed(4) + ").");
+          if (typeof last[1] === "number") out.push("Energy since its first cycle: " + kj(last[1]) + " kJ/mol (lowest " + kj(Math.min.apply(null, rows.map(function (r) { return typeof r[1] === "number" ? r[1] : 1e9; }))) + ", highest " + kj(Math.max.apply(null, rows.map(function (r) { return typeof r[1] === "number" ? r[1] : -1e9; }))) + ").");
+          if (R.bond) out.push("The bond it follows, " + esc(R.bond.names[0]) + "…" + esc(R.bond.names[1]) + ": " + R.bond.d[0].toFixed(3) + " Å at the start, " + R.bond.d[R.bond.d.length - 1].toFixed(3) + " Å now.");
+          if (typeof last[2] === "number") out.push("Largest gradient now " + e3(last[2]) + " (ORCA wants " + e3(R.tol["MAX gradient"]) + "), largest step " + e3(last[4]) + " (wants " + e3(R.tol["MAX step"]) + "); " + last[8] + " of ORCA's " + (typeof last[6] === "number" ? 5 : 4) + " criteria met.");
+          return out;
+        }
+        function show(ri) {
+          cur = ri;
+          var R = runs[ri], rows = R.rows, xs = rows.map(function (r) { return r[0]; });
+          seg.innerHTML = runs.length > 1 ? runs.map(function (r, i) { return "<button data-r='" + i + "' class='" + (i === ri ? "on" : "") + "'>" + esc(r.label) + " (" + r.rows.length + ")</button>"; }).join("") : "";
+          var stTxt = {
+            converged: "<b>Converged</b> after " + xs[xs.length - 1] + " cycles.",
+            running: "<b>Still running</b> on the cluster when this was copied: cycle " + xs[xs.length - 1] + ".",
+            queued: "<b>In the queue</b> again; shown is what it had done: " + xs[xs.length - 1] + " cycles.",
+            maxcycles: "<b>Stopped at ORCA's limit of optimisation cycles</b> (" + xs[xs.length - 1] + ") without converging.",
+            error: "<b>Stopped by an error</b> after " + xs[xs.length - 1] + " cycles: " + esc((R.errors || []).slice(-1)[0] || ""),
+            stopped: "<b>Stopped</b> after " + xs[xs.length - 1] + " cycles, not converged (the job ended: time limit, cancelled, or the disk was full)."
+          }[R.state] || esc(R.state);
+          $(".otsstate", pane).innerHTML = "<p>" + esc(R.label) + (R.job ? " (job " + esc(R.job) + ")" : "") + ", last written " + esc(R.mtime || "?") + ": " + stTxt + "</p>" +
+            "<ul class='otssigns'>" + signs(R).map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul>";
+          var marks = R.hess;
+          var html = chart(xs, [{ y: rows.map(function (r) { return r[1]; }), name: "ΔE" }], { ylab: "ΔE / kJ mol⁻¹", zero: true, marks: marks, fmt: function (v) { return kj(v) + " kJ/mol"; }, h: 200 });
+          if (R.bond) html += chart(xs, [{ y: R.bond.d.slice(0, xs.length), name: "bond" }], { ylab: R.bond.names[0] + "…" + R.bond.names[1] + " / Å", marks: marks, fmt: function (v) { return v.toFixed(3) + " Å"; } });
+          $(".otschart", pane).innerHTML = html;
+          var conv = chart(xs, [{ y: rows.map(function (r) { return r[2]; }), name: "max gradient" }, { y: rows.map(function (r) { return r[3]; }), cls: "sline2", name: "RMS gradient" }],
+                           { ylab: "gradient / Eh bohr⁻¹", log: true, thr: R.tol["MAX gradient"], marks: marks, fmt: e3 });
+          conv += chart(xs, [{ y: rows.map(function (r) { return r[7]; }), name: "eigenvalue" }], { ylab: "eigenvalue of the mode followed", zero: true, marks: marks, fmt: function (v) { return v.toFixed(4); } });
+          $(".otsconv", pane).innerHTML = conv;
+          $(".otsinfo", pane).innerHTML = "<p>Charts: dashed lines mark the cycles where ORCA calculated a Hessian (hover for its imaginary frequencies); the grey dashed line is ORCA's tolerance for the largest gradient (the dashed black curve: the RMS gradient). " +
+            "A TS search on track keeps one imaginary frequency on the bond that changes, a negative eigenvalue for the mode it follows, an energy that changes little, and a gradient that comes down.</p>" +
+            "<p><b>Hessians</b> (cycle: imaginary frequencies): " + (R.hess.length ? R.hess.map(function (h) { return h[0] + ": " + freqs(h[1]); }).join("; ") : "none printed") + ".</p>" +
+            "<p>Started from <code>" + esc(R.start || "?") + "</code>" + (R.inhess ? ", with a Hessian read in" : "") + (R.recalc ? "; Hessian recalculated every " + esc(R.recalc) + " cycles" : "") +
+            (R.hybrid && R.hybrid.length ? "; exact Hessian only for " + esc(R.hybrid.join(" ")) : "") + ". Folder: <code>" + esc(R.folder) + "</code> (copied in " + esc(D.from || "") + ").</p>";
+          if (R.atoms && R.q) {
+            var fx = R.atoms.length, nf = R.q.length / (3 * fx);
+            var xyz = nebnXYZ({ atoms: R.atoms, q: R.q, n: nf }, sid, function (f) { return sid + " TS search " + R.label + ", cycle " + (f + 1) + (rows[f] && typeof rows[f][1] === "number" ? ", dE " + kj(rows[f][1]) + " kJ/mol" : ""); });
+            var href = URL.createObjectURL(new Blob([xyz], { type: "chemical/x-xyz" }));
+            playPath(pane, { xyz: xyz, changed: R.bond ? [R.bond.atoms] : [] }, nf - 1, href, {
+              noRev: true, file: sid + "_TS_search_cycles.xyz",
+              label: function (j) { return "cycle " + (j + 1) + "/" + nf + (rows[j] && typeof rows[j][1] === "number" ? "  ΔE " + kj(rows[j][1]) + " kJ/mol" : "") + (R.bond && R.bond.d[j] ? "  d = " + R.bond.d[j].toFixed(3) + " Å" : ""); },
+              onFrame: function (j) {
+                [].forEach.call(pane.querySelectorAll(".otspanel"), function (pn) {
+                  var c = pn.querySelector(".scur"), pt = pn.querySelector(".spt[data-k='" + j + "']");
+                  if (c && pt) { c.setAttribute("cx", pt.getAttribute("cx")); c.setAttribute("cy", pt.getAttribute("cy")); } else if (c) c.setAttribute("cx", -99);
+                });
+              }
+            });
+          } else {
+            $(".v3d", pane).innerHTML = "<div class='info'>No geometries of this run were copied.</div>";
+          }
+        }
+        seg.addEventListener("click", function (e) { var b = e.target.closest("button[data-r]"); if (b) show(+b.dataset.r); });
+        pane.addEventListener("click", function (e) {
+          var c = e.target.closest(".otspanel .spt");
+          if (c && pane.ppGo) pane.ppGo(+c.dataset.k);
+        });
+        show(cur);
+      }).catch(function (err) { pane.textContent = "No TS search data for this step (" + err.message + ")."; });
+    }
     function showNebRes() {
       if (er_) return;
       er_ = true;
